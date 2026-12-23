@@ -9,6 +9,16 @@ from dataclasses import replace
 from ..types import Action, Finding, merge_overlaps
 
 
+def string_list(option: str, values: Iterable[str]) -> list[str]:
+    """``values`` as a list. A bare string is refused, not taken for its letters."""
+    if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
+        raise ValueError(f"{option} must be a list of strings, not {type(values).__name__}")
+    items = list(values)
+    if not all(isinstance(v, str) for v in items):
+        raise ValueError(f"{option} must contain only strings")
+    return items
+
+
 class Detector(ABC):
     """Finds one family of problems in a text.
 

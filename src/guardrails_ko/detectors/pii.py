@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 from ..text import View, readable
 from ..types import Action, Finding
-from .base import Detector
+from .base import Detector, string_list
 
 LABELS: dict[str, str] = {
     "RRN": "주민등록번호",
@@ -513,7 +513,9 @@ class PII(Detector):
         actions: Mapping[str, Action | str] | None = None,
     ) -> None:
         super().__init__(action=action, actions=actions)
-        self.types = frozenset(DEFAULT_TYPES if types is None else types)
+        self.types = DEFAULT_TYPES if types is None else frozenset(string_list("types", types))
+        if not self.types:
+            raise ValueError("types must name at least one entity type")
         unknown = self.types - LABELS.keys()
         if unknown:
             raise ValueError(f"unknown PII types: {', '.join(sorted(unknown))}")

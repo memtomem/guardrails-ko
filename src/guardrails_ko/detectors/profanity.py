@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from ..text import VOWELS, keyboard, readable, skeleton
 from ..types import Action, Finding
-from .base import Detector
+from .base import Detector, string_list
 
 SEVERITY_SCORE = {"severe": 0.95, "moderate": 0.8, "mild": 0.55}
 
@@ -156,8 +156,9 @@ class Profanity(Detector):
 
     Args:
         min_severity: ``"mild"``, ``"moderate"`` (default) or ``"severe"``.
-        extra: Additional terms to flag.
-        allow: Terms or phrases never to flag, such as brand names.
+        extra: Additional terms to flag, of at most 40 characters each.
+        allow: Terms or phrases never to flag, such as brand names. At most 100
+            consonants and vowels each, or about 35 syllables.
         hate: Whether to include slurs aimed at groups (type ``HATE``).
     """
 
@@ -182,7 +183,11 @@ class Profanity(Detector):
         if min_severity not in SEVERITY_SCORE:
             raise ValueError("min_severity must be 'mild', 'moderate' or 'severe'")
         self._floor = SEVERITY_SCORE[min_severity]
-        extra = [w for w in extra if skeleton(w).text]
+        # Blank entries are harmless leftovers of a word list; symbols cannot be matched.
+        extra = [w for w in string_list("extra", extra) if w.strip()]
+        allow = [w for w in string_list("allow", allow) if w.strip()]
+        if unusable := [w for w in (*extra, *allow) if not skeleton(w).text]:
+            raise ValueError(f"terms need at least one letter or digit: {unusable}")
         if any(len(w) > 40 for w in extra):
             raise ValueError("extra terms may have at most 40 characters")
         extra_terms = tuple(
@@ -192,7 +197,12 @@ class Profanity(Detector):
             t for t in _TERMS if SEVERITY_SCORE[t.severity] >= self._floor and (hate or t.type != "HATE")
         )
         allowed = [skeleton(w, lax=False).text for w in allow]
-        self._allow = re.compile("|".join(re.escape(a) for a in allowed if a)) if any(allowed) else None
+        # Typed apart, a phrase takes a letter for each sound. Within this limit
+        # it still fits the reach promised by `streamable`.
+        if any(len(a) > 100 for a in allowed):
+            raise ValueError("allow terms may have at most 100 consonants and vowels, about 35 syllables")
+        # One pattern each, so that phrases sharing words do not hide one another.
+        self._allow = [(re.compile(f"(?={re.escape(a)})"), len(a)) for a in allowed]
 
     def detect(self, text: str) -> Iterable[Finding]:
         found: list[Finding] = []
@@ -204,8 +214,8 @@ class Profanity(Detector):
         index = view.index
 
         safe = [view.span(*m.span()) for m in _ALLOW_PATTERN.finditer(view.text)]
-        if self._allow:
-            safe += [view.span(*m.span()) for m in self._allow.finditer(view.text)]
+        for phrase, length in self._allow:
+            safe += [view.span(m.start(), m.start() + length) for m in phrase.finditer(view.text)]
         safe = _union(safe)
         safe_ends = [end for _, end in safe]
 
