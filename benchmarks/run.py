@@ -9,19 +9,43 @@ evaluation sets, so that nobody tunes on them by accident.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import platform
 import statistics
+import subprocess
 import time
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
+import guardrails_ko
 from guardrails_ko import PII, KoreanGuard, Profanity, PromptInjection, __version__
 from training import everyday
 
 from . import datasets
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = Path(guardrails_ko.__file__).resolve().parent  # what is measured, installed or not
+MODEL = PACKAGE / "data/injection.bin"
+#: What the numbers depend on. The results themselves live among it.
+MEASURED = ("src", "benchmarks", "training", ":(exclude)benchmarks/results.json")
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=False)
+
+
+def provenance() -> dict:
+    """The commit being measured, and whether what runs differs from it."""
+    head, status = git("rev-parse", "HEAD"), git("status", "--porcelain", "--", *MEASURED)
+    clean = status.returncode == 0 and not status.stdout.strip() and PACKAGE == ROOT / "src/guardrails_ko"
+    return {"commit": head.stdout.strip() if head.returncode == 0 else None, "dirty": not clean}
 
 
 def wilson(k: int, n: int) -> list[float]:
@@ -178,7 +202,7 @@ def latency() -> dict:
 
 
 def with_transformer(path: Path, base: PromptInjection, kanana: dict) -> dict:
-    from guardrails_ko.integrations.transformer import InjectionTransformer
+    from guardrails_ko.integrations.transformer import FILES, InjectionTransformer
 
     detector = InjectionTransformer(path)
     seen: dict[str, bool] = {}
@@ -202,6 +226,9 @@ def with_transformer(path: Path, base: PromptInjection, kanana: dict) -> dict:
             times.append((time.perf_counter() - start) * 1000)
         speed[name] = round(statistics.median(times), 1)
     return {
+        **provenance(),
+        "threshold": detector.threshold,
+        "artifact": {name: sha256(path / name) for name in FILES},
         "alone": injection(alone),
         "with_base": injection(both),
         "with_base_or_kanana_registers": korean_registers(lambda r: both(r["text"]) or kanana[r["id"], r["register"]]),
@@ -219,6 +246,8 @@ def main() -> None:
     kanana = {(r["id"], r["register"]): r["pred"] == 1 for r in datasets.jsonl("registers-kanana")}
     results = {
         "version": __version__,
+        **provenance(),
+        "model_sha256": sha256(MODEL),
         "machine": f"{platform.machine()} / Python {platform.python_version()}",
         "injection": injection(lambda t: bool(full.run(t))),
         "injection_rules_only": injection(lambda t: bool(rules.run(t))),
