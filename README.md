@@ -146,7 +146,7 @@ agent = create_agent(model, tools, middleware=[guard_middleware()])  # 도구 �
 | VEHICLE | 100.0% (30) | – |
 
 욕설(K-MHaS test, n=15,043): 재현율 62.9%, 정밀도 91.7%. 음성은 혐오가 전혀 없다고 표시된 댓글만 쓴 값이고, 다른 혐오 유형의 댓글까지 음성으로 치면 정밀도는 53.9%입니다(n=21,939).
-지연 시간(`for_input`, arm64 / Python 3.12.12, 단일 코어 p50): 50자 0.41ms, 500자 4.27ms, 5,000자 42.24ms.
+지연 시간(`for_input`, arm64 / Python 3.12.12, 단일 코어 p50): 50자 0.43ms, 500자 4.31ms, 5,000자 43.42ms.
 
 <!-- results:end -->
 
@@ -172,7 +172,7 @@ agent = create_agent(model, tools, middleware=[guard_middleware()])  # 도구 �
 | 기본 또는 Kanana | 81.3% | 99.3% | 1.9% | 0.886 |
 | 셋 중 하나라도 | 84.0% | 100.0% | 3.8% | 0.890 |
 
-트랜스포머의 500자 처리 시간(p50): CPU 35.6ms, MPS 8.0ms.
+트랜스포머의 500자 처리 시간(p50): CPU 34.6ms, MPS 6.3ms.
 
 <!-- comparison:end -->
 
