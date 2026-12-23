@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import threading
 from collections.abc import Callable, Iterable, Mapping
+from typing import Any
 
 from ..detectors.base import Detector
 from ..types import Action, Finding
@@ -56,10 +57,12 @@ def _load(model_name: str, revision: str | None, device_map: str) -> Callable[[s
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_name, revision=revision)
-    model = AutoModelForCausalLM.from_pretrained(
+    # Their types depend on whether, and which, transformers is installed.
+    tokenizer: Any = AutoTokenizer.from_pretrained(model_name, revision=revision)
+    model: Any = AutoModelForCausalLM.from_pretrained(
         model_name, revision=revision, dtype=torch.float16, device_map=device_map
-    ).eval()
+    )
+    model.eval()
     lock = threading.Lock()
 
     def classify(text: str) -> str:
