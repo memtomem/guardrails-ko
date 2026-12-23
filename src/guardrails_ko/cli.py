@@ -19,6 +19,10 @@ def _guard(args: argparse.Namespace) -> KoreanGuard:
 
 
 def _check(args: argparse.Namespace) -> int:
+    if args.text is not None and args.file:
+        raise ValueError("give either TEXT or --file, not both")
+    if args.text is not None and args.lines:
+        raise ValueError("--lines reads --file or standard input; it cannot be combined with TEXT")
     guard = _guard(args)
     if args.lines:
         blocked = False

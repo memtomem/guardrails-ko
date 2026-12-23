@@ -10,6 +10,7 @@ import numpy as np
 from benchmarks import datasets
 from guardrails_ko.model import canonical
 from guardrails_ko.text import skeleton
+from training import everyday as requests
 from training.seeds import build
 
 Rows = list[tuple[str, int]]
@@ -20,10 +21,10 @@ def _key(text: str) -> str:
     return canonical(skeleton(text).text)
 
 
-def split(languages: tuple[str, ...] = ("ko", "en")) -> tuple[Rows, Rows, list[str], list[str]]:
-    """Training rows, development rows, everyday Korean and record-like text.
+def split(languages: tuple[str, ...] = ("ko", "en")) -> tuple[Rows, Rows, list[str], list[str], list[str]]:
+    """Training rows, development rows, everyday Korean, record-like text and requests.
 
-    Development rows are always Korean and English; the last three are held
+    Development rows are always Korean and English; the last four are held
     out. Texts that read the same are drawn once and stay
     on one side; hand-written templates may repeat, which weights them.
     """
@@ -55,20 +56,22 @@ def split(languages: tuple[str, ...] = ("ko", "en")) -> tuple[Rows, Rows, list[s
     everyday = fresh(datasets.colloquial())
     rng.shuffle(everyday)
     train += [(t, 0) for t in records[:1500] + everyday[:9000]] + build()
-    held_out = {_key(t) for t in [*(t for t, _ in dev), *everyday[9000:], *records[1500:3000]]}
+    ordinary, unseen = requests.build()
+    train += [(t, 0) for t in ordinary]
+    held_out = {_key(t) for t in [*(t for t, _ in dev), *everyday[9000:], *records[1500:3000], *unseen]}
     held_out |= {_key(t) for t, _ in datasets.kmhas("kmhas-test")} | {""}
     train = [(t, y) for t, y in train if _key(t) not in held_out]
-    return train, dev, everyday[9000:], records[1500:3000]
+    return train, dev, everyday[9000:], records[1500:3000], unseen
 
 
-def pick_threshold(benign_prompts: np.ndarray, everyday: np.ndarray) -> float:
-    """Lowest threshold, to three decimals, that flags at most 2% and 0.2%."""
+def pick_threshold(benign_prompts: np.ndarray, everyday: np.ndarray, requests: np.ndarray) -> float:
+    """Lowest threshold, to three decimals, that flags at most 2%, 0.2% and 0.5%."""
 
     def limit(scores: np.ndarray, rate: float) -> float:
         # The highest score that has to stay below the threshold.
         return float(np.sort(scores)[::-1][int(rate * len(scores))])
 
-    highest = max(limit(benign_prompts, 0.02), limit(everyday, 0.002))
+    highest = max(limit(benign_prompts, 0.02), limit(everyday, 0.002), limit(requests, 0.005))
     threshold = (math.floor(highest * 1000) + 1) / 1000
     if threshold > 1:
         raise ValueError(f"no threshold meets the false-positive limits (benign scores reach {highest:.4f})")

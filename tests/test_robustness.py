@@ -36,9 +36,9 @@ def test_never_fails_and_spans_are_valid(text):
 )  # fmt: skip
 def test_no_pattern_blows_up(unit):
     text = (unit * 20_000)[:20_000]
-    start = time.perf_counter()
+    start = time.process_time()
     everything.check(text)
-    assert time.perf_counter() - start < 3
+    assert time.process_time() - start < 3
 
 
 def test_detectors_are_stateless():

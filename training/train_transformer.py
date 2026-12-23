@@ -35,7 +35,7 @@ def main() -> None:
     device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     torch.manual_seed(0)
     rng = random.Random(0)
-    train, dev, everyday, records = split(("ko", "en", "zh", "ja"))
+    train, dev, everyday, records, unseen = split(("ko", "en", "zh", "ja"))
     tokenizer = AutoTokenizer.from_pretrained(BASE, revision=REVISION)
     model = AutoModelForSequenceClassification.from_pretrained(BASE, revision=REVISION, num_labels=2).to(device)
     steps = EPOCHS * len(train) // BATCH
@@ -67,11 +67,13 @@ def main() -> None:
     scores = np.array([detector.score(t) for t, _ in dev])
     truth = np.array([y for _, y in dev])
     plain = np.array([detector.score(t) for t in everyday])
-    settings["threshold"] = pick_threshold(scores[truth == 0], plain)
+    asked = np.array([detector.score(t) for t in unseen])
+    settings["threshold"] = pick_threshold(scores[truth == 0], plain, asked)
     settings["development"] = {
         "recall": round(float((scores[truth == 1] >= settings["threshold"]).mean()), 4),
         "fpr": round(float((scores[truth == 0] >= settings["threshold"]).mean()), 4),
         "everyday_fpr": round(float((plain >= settings["threshold"]).mean()), 4),
+        "unseen_requests_fpr": round(float((asked >= settings["threshold"]).mean()), 4),
         "records_fpr": round(float(np.mean([detector.score(t) >= settings["threshold"] for t in records])), 4),
     }
     (args.out / SETTINGS).write_text(json.dumps(settings, indent=1), encoding="utf-8")

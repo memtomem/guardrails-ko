@@ -209,6 +209,7 @@ class PromptInjection(Detector):
     """
 
     name = "prompt_injection"
+    types_produced = frozenset(MESSAGES)
     default_action = Action.BLOCK
 
     def __init__(

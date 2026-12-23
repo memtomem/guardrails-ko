@@ -28,3 +28,11 @@ def test_file(tmp_path, capsys):
     path.write_text("메일 a@example.com", encoding="utf-8")
     assert main(["check", "-d", "output", "-f", str(path)]) == 0
     assert "[이메일]" in capsys.readouterr().out
+
+
+def test_conflicting_inputs_are_rejected(tmp_path, capsys):
+    path = tmp_path / "a.txt"
+    path.write_text("x", encoding="utf-8")
+    assert main(["check", "오늘 일정", "-f", str(path)]) == 2
+    assert main(["check", "--lines", "안녕하세요"]) == 2
+    assert "both" in capsys.readouterr().err

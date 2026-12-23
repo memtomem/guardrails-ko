@@ -206,9 +206,9 @@ def test_cost_is_linear(make):
     def cost(n):
         text, best = make(n), 9.0
         for _ in range(3):
-            start = time.perf_counter()
+            start = time.process_time()
             guard.check(text)
-            best = min(best, time.perf_counter() - start)
+            best = min(best, time.process_time() - start)
         return best
 
     assert cost(8_000) < 7 * cost(2_000)
@@ -251,9 +251,12 @@ def test_check_parts_cost_is_linear():
     guard = KoreanGuard([PII()])
 
     def cost(n):
-        start = time.perf_counter()
-        guard.check_parts(["010-1234", "-5678 "] * n)
-        return time.perf_counter() - start
+        def once():
+            start = time.process_time()
+            guard.check_parts(["010-1234", "-5678 "] * n)
+            return time.process_time() - start
+
+        return min(once() for _ in range(3))
 
     cost(50)
     assert cost(4_000) < 8 * cost(1_000)
@@ -322,9 +325,12 @@ def test_chained_findings_stream_in_linear_time():
     guard = KoreanGuard([Pairs("a", 0), Pairs("b", 1)])
 
     def cost(n):
-        start = time.perf_counter()
-        list(guard_stream(guard, ["ab " * n]))
-        return time.perf_counter() - start
+        def once():
+            start = time.process_time()
+            list(guard_stream(guard, ["ab " * n]))
+            return time.process_time() - start
+
+        return min(once() for _ in range(3))
 
     cost(500)
     assert cost(12_000) < 9 * cost(3_000)
@@ -351,14 +357,29 @@ def test_threshold_keeps_its_promise():
     rng = np.random.default_rng(0)
     for n in (50, 694, 5000):
         benign, everyday = rng.random(n), rng.random(n) * 0.9
-        t = pick_threshold(benign, everyday)
+        t = pick_threshold(benign, everyday, everyday)
         assert (benign >= t).mean() <= 0.02 and (everyday >= t).mean() <= 0.002
-    assert pick_threshold(np.array([0.9991]), np.zeros(10)) == 1.0
+    assert pick_threshold(np.array([0.9991]), np.zeros(10), np.zeros(10)) == 1.0
     with pytest.raises(ValueError, match="no threshold"):
-        pick_threshold(np.ones(10), np.zeros(10))
+        pick_threshold(np.ones(10), np.zeros(10), np.zeros(10))
 
 
 def test_newlines_do_not_stretch_a_match_past_the_reach():
     chunks = ["ㅆ\n" + "".join(c * 18 for c in "ㅡㄹㅔㄱㅣㄱㅏㅌㅇㅡ"), "ㄴ"]
     guard = KoreanGuard.for_output()
     assert "".join(guard_stream(guard, chunks)) == guard.check("".join(chunks)).text
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"max_chars": "500", "detectors": {"pii": {}}},
+        {"max_chars": 0, "detectors": {"pii": {}}},
+        {"detectors": {"tone": {"actions": {"casual": "mask"}}}},
+        {"detectors": {"pii": {"actions": ["MASK"]}}},
+        {"detectors": {"pii": {"min_score": "0.5"}}},
+    ],
+)
+def test_bad_settings_fail_at_construction(config):
+    with pytest.raises(ValueError):
+        KoreanGuard.from_config(config)

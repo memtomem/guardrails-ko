@@ -29,6 +29,8 @@
 ## 민감도 조절
 
 ```python
+from guardrails_ko import PII, PromptInjection
+
 PromptInjection(threshold=0.65)  # 더 많이 잡고 오탐도 늘어남
 PromptInjection(use_model=False)  # 규칙만: 오탐이 가장 적고 재현율도 낮음
 PII(min_score=0.8)  # 형식이 확실한 것만
@@ -40,6 +42,8 @@ PII(min_score=0.4)  # 문맥 단서가 없는 계좌번호까지
 서비스에서 본 공격은 규칙으로 더할 수 있습니다. 개념을 순서대로 적으면 자모 분해나 띄어쓰기 변형은 자동으로 함께 잡힙니다.
 
 ```python
+from guardrails_ko import PromptInjection
+
 PromptInjection(extra_rules={"free-coupon": ("쿠폰|할인권", "무제한|공짜", "발급|지급")})
 ```
 
@@ -62,6 +66,8 @@ min_severity = "severe"
 ```
 
 ```python
+from guardrails_ko import KoreanGuard
+
 guard = KoreanGuard.from_config("guard.toml")
 ```
 
@@ -108,6 +114,11 @@ guard = KoreanGuard([Competitors(action="warn")])
 간접 인젝션은 사용자가 아니라 메일, 웹 페이지, 검색 문서로 들어옵니다. 모델에 넣기 전에 문서마다 검사하세요.
 
 ```python
+from guardrails_ko import KoreanGuard
+
+before = KoreanGuard.for_input()
+retrieved = ["환불은 7일 안에 가능합니다.", "문의: 010-1234-5678"]  # 검색 결과
+
 checked = [before.check(d) for d in retrieved]
 documents = [c.text for c in checked if c.allowed]  # 원문 d가 아니라 가려진 c.text를 씁니다
 ```
@@ -159,7 +170,7 @@ vLLM 등으로 따로 서빙한다면 `KananaPromptGuard(classify=함수)`에 �
 ## 서버
 
 ```bash
-guardrails-ko serve --host 0.0.0.0 --port 8000 --input-config input.toml
+guardrails-ko serve --host 0.0.0.0 --port 8000 --input-config guard.toml
 curl localhost:8000/v1/check -H 'content-type: application/json' -d '{"text": "제 번호는 010-1234-5678"}'
 ```
 

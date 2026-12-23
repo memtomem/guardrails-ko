@@ -130,9 +130,9 @@ def test_streaming_cost_is_linear():
     def cost(n):
         best = 9.0
         for _ in range(3):
-            start = time.perf_counter()
+            start = time.process_time()
             list(guard_stream(guard, ["-----BEGIN PRIVATE KEY-----", *("x" * n)]))
-            best = min(best, time.perf_counter() - start)
+            best = min(best, time.process_time() - start)
         return best
 
     assert cost(16_000) < 10 * cost(4_000)

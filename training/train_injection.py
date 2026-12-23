@@ -3,7 +3,8 @@
     python -m training.train_injection
 
 Only training splits are read here. The threshold flags at most 2% of
-benign development prompts and 0.2% of held-out everyday Korean; evaluation
+benign development prompts, 0.2% of held-out everyday Korean and 0.5% of
+requests in phrasings kept out of training; evaluation
 sets are read only to drop texts that also occur in training.
 """
 
@@ -39,7 +40,7 @@ def matrix(texts: list[str]) -> csr_matrix:
 
 
 def main() -> None:
-    train, dev, everyday, dev_records = split()
+    train, dev, everyday, dev_records, unseen = split()
     y = np.array([label for _, label in train])
     clf = LogisticRegression(C=40, max_iter=3000, class_weight="balanced").fit(matrix([t for t, _ in train]), y)
     w = clf.coef_[0]
@@ -53,7 +54,8 @@ def main() -> None:
     scores = np.array([top(t) for t, _ in dev])
     truth = np.array([label for _, label in dev])
     plain = np.array([top(t) for t in everyday])
-    threshold = pick_threshold(scores[truth == 0], plain)
+    asked = np.array([top(t) for t in unseen])
+    threshold = pick_threshold(scores[truth == 0], plain, asked)
     model = LinearModel(quantised.tobytes(), scale, model.bias, ORDERS, threshold)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(dump(model))
@@ -67,6 +69,7 @@ def main() -> None:
                 "dev_recall": round(float((scores[truth == 1] >= threshold).mean()), 4),
                 "dev_fpr": round(float((scores[truth == 0] >= threshold).mean()), 4),
                 "everyday_fpr": round(float((plain >= threshold).mean()), 4),
+                "unseen_requests_fpr": round(float((asked >= threshold).mean()), 4),
                 "dev_records_fpr": round(float(np.mean([top(t) >= threshold for t in dev_records])), 4),
                 "bytes": OUT.stat().st_size,
             },

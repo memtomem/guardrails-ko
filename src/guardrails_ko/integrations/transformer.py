@@ -38,6 +38,7 @@ class InjectionTransformer(Detector):
     """
 
     name = "injection_transformer"
+    types_produced = frozenset({"MODEL"})
     default_action = Action.BLOCK
 
     def __init__(

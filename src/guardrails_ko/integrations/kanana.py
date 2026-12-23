@@ -24,6 +24,7 @@ class KananaPromptGuard(Detector):
     """Wraps the model; ``classify`` may be replaced, e.g. by a vLLM client."""
 
     name = "kanana_prompt"
+    types_produced = frozenset({"OVERRIDE", "PROMPT_LEAK"})
     default_action = Action.BLOCK
 
     def __init__(

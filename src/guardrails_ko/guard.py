@@ -44,6 +44,8 @@ class KoreanGuard:
             raise ValueError("detector names must be unique; set `name` on the second instance")
         if on_error not in ("block", "allow"):
             raise ValueError("on_error must be 'block' or 'allow'")
+        if not isinstance(max_chars, int) or isinstance(max_chars, bool) or max_chars < 1:
+            raise ValueError("max_chars must be a positive integer")
         self.max_chars = max_chars
         self.on_error = on_error
         self.on_result = on_result

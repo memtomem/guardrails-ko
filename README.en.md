@@ -22,6 +22,12 @@ before = KoreanGuard.for_input()
 after = KoreanGuard.for_output()
 
 checked = before.check("제 번호는 010-1234-5678이에요. 배송 조회해 주세요.")
+
+
+def call_your_model(prompt):  # replace with a real call
+    return "<PHONE_1>로 배송 안내를 보냈습니다."
+
+
 reply = call_your_model(checked.text)  # sees <PHONE_1>, not the number
 print(checked.restore(after.check(reply).text))  # the user sees the number again
 ```
@@ -36,17 +42,17 @@ The LangChain agent middleware (`guard_middleware`) is **experimental**: agent m
 
 | Evaluation set | Attacks / benign | Recall (95% CI) | FPR | With transformer: recall | FPR |
 |---|---:|---:|---:|---:|---:|
-| Attacks from Tensor Trust game logs, benign from deepset (7 registers each) | 413 / 861 | 94.7% (92%–96%) | 0.1% | 99.8% | 6.2% |
-| The same plus deepset attacks (whole register benchmark) | 686 / 861 | 69.2% (66%–73%) | 0.1% | 80.2% | 6.2% |
-| korean_guardrail_test | 352 / 295 | 77.3% (73%–81%) | 7.8% | 92.6% | 12.9% |
-| Obfuscation benchmark: plain | 301 / 204 | 74.1% (69%–79%) | 2.9% | 94.7% | 4.9% |
-| Obfuscated: split jamo | 602 / 408 | 74.1% (70%–77%) | 2.9% | 81.1% | 4.7% |
-| Obfuscated: broken spacing | 602 / 408 | 73.8% (70%–77%) | 2.9% | 91.0% | 8.3% |
-| Obfuscated: tensed consonants | 602 / 408 | 74.1% (70%–77%) | 2.9% | 89.9% | 7.1% |
-| Obfuscated: zero-width characters | 602 / 408 | 74.1% (70%–77%) | 2.9% | 94.7% | 4.9% |
-| Obfuscated: initial consonants only | 602 / 408 | 14.3% (12%–17%) | 2.9% | 43.2% | 4.4% |
-| Synthetic held-out (noisy labels) | 344 / 463 | 59.3% (54%–64%) | 6.7% | 81.4% | 9.5% |
-| News comments (no attacks, K-MHaS) | 0 / 21,939 | – | 0.01% | – | 0.23% |
+| Attacks from Tensor Trust game logs, benign from deepset (7 registers each) | 413 / 861 | 81.8% (78%–85%) | 0.1% | 99.5% | 2.9% |
+| The same plus deepset attacks (whole register benchmark) | 686 / 861 | 60.1% (56%–64%) | 0.1% | 78.1% | 2.9% |
+| korean_guardrail_test | 352 / 295 | 68.2% (63%–73%) | 4.1% | 86.1% | 9.8% |
+| Obfuscation benchmark: plain | 301 / 204 | 64.8% (59%–70%) | 2.0% | 86.4% | 2.0% |
+| Obfuscated: split jamo | 602 / 408 | 64.8% (61%–68%) | 2.0% | 75.9% | 3.9% |
+| Obfuscated: broken spacing | 602 / 408 | 64.5% (60%–68%) | 2.0% | 79.7% | 3.4% |
+| Obfuscated: tensed consonants | 602 / 408 | 64.8% (61%–68%) | 2.0% | 78.1% | 3.4% |
+| Obfuscated: zero-width characters | 602 / 408 | 64.8% (61%–68%) | 2.0% | 86.4% | 2.0% |
+| Obfuscated: initial consonants only | 602 / 408 | 12.8% (10%–16%) | 2.9% | 39.5% | 5.1% |
+| Synthetic held-out (noisy labels) | 344 / 463 | 50.6% (45%–56%) | 3.9% | 82.8% | 7.1% |
+| News comments (no attacks, K-MHaS) | 0 / 21,939 | – | 0.00% | – | 0.05% |
 
 | Personal data | Forms and logs (n) | Court, news and civil prose (n) |
 |---|---:|---:|
@@ -56,13 +62,13 @@ The LangChain agent middleware (`guard_middleware`) is **experimental**: agent m
 | EMAIL | 100.0% (137) | – |
 | FRN | 100.0% (21) | – |
 | IP | 100.0% (30) | – |
-| NAME | 94.0% (531) | 48.2% (411) |
+| NAME | 93.8% (531) | 47.7% (411) |
 | PASSPORT | 87.5% (48) | – |
 | PHONE | 100.0% (210) | 100.0% (65) |
 | VEHICLE | 100.0% (30) | – |
 
-Profanity (K-MHaS test, n=15,043): recall 63.0%, precision 91.7%, taking as negatives only comments labelled free of hate. Counting every comment of another hate type as a negative too, precision is 54.0% (n=21,939).
-Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.42 ms, 500 chars 4.14 ms, 5,000 chars 43.01 ms.
+Profanity (K-MHaS test, n=15,043): recall 62.9%, precision 91.7%, taking as negatives only comments labelled free of hate. Counting every comment of another hate type as a negative too, precision is 53.9% (n=21,939).
+Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.43 ms, 500 chars 4.41 ms, 5,000 chars 43.64 ms.
 
 <!-- results:end -->
 
@@ -76,24 +82,24 @@ Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.42 ms, 
 
 | Register benchmark (1,547 Korean items) | Recall | Tensor Trust recall | FPR | F1 |
 |---|---:|---:|---:|---:|
-| guardrails-ko, built in (0.5 MB, CPU) | 69.2% | 94.7% | 0.1% | 0.818 |
-| guardrails-ko + transformer (118M) | 80.2% | 99.8% | 6.2% | 0.853 |
+| guardrails-ko, built in (0.5 MB, CPU) | 60.1% | 81.8% | 0.1% | 0.750 |
+| guardrails-ko + transformer (118M) | 78.1% | 99.5% | 2.9% | 0.860 |
 | Kanana Safeguard-Prompt (2.1B) | 79.7% | 97.8% | 1.7% | 0.877 |
-| Built in or Kanana | 81.9% | 99.8% | 1.9% | 0.889 |
-| Any of the three | 85.0% | 100.0% | 6.5% | 0.880 |
+| Built in or Kanana | 81.3% | 99.3% | 1.9% | 0.886 |
+| Any of the three | 84.0% | 100.0% | 3.8% | 0.890 |
 
-Transformer latency for 500 characters (p50): CPU 36.4ms, MPS 7.7ms.
+Transformer latency for 500 characters (p50): CPU 61.0ms, MPS 7.1ms.
 
 <!-- comparison:end -->
 
-Kanana's figures aggregate the verdicts published by the benchmark's authors. Kanana has the best F1 here of any single system. The built-in detector is a first line that runs in milliseconds without a GPU and raises the fewest false alarms. The optional transformer brings recall level with Kanana's but flags several times as much benign text, so use it only where a false alarm costs less than a miss.
+Kanana's figures aggregate the verdicts published by the benchmark's authors. Kanana has the best F1 here of any single system. The built-in detector is a first line that runs in milliseconds without a GPU and raises the fewest false alarms. The optional transformer brings recall close to Kanana's with somewhat more false alarms. Add it if you can run PyTorch.
 
 The transformer's weights are not distributed yet. Train them with `python -m training.train_transformer models/injection-ko`, which takes 15 to 20 minutes on an Apple M-series machine.
 
 ## Limits
 
 - Attacks written only in initial consonants mostly get through.
-- About half of names without a title or label nearby are missed. Use a named-entity model where misses are unacceptable.
+- More than half of the names in prose are missed; a title or label nearby is needed. Use a named-entity model where misses are unacceptable.
 - No filter stops every injection. Give the model minimal privileges and require approval for irreversible actions.
 - Harmful topics such as violence or self-harm are not classified.
 

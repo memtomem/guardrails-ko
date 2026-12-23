@@ -46,6 +46,7 @@ class Secrets(Detector):
     """Finds API keys, tokens, private keys and passwords given in the text."""
 
     name = "secrets"
+    types_produced = frozenset(kind for kind, *_ in _PATTERNS) | {"PRIVATE_KEY", "PASSWORD"}
     default_action = Action.MASK
     streamable = True
 

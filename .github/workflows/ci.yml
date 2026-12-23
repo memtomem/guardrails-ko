@@ -46,3 +46,6 @@ jobs:
           python -m venv /tmp/clean && /tmp/clean/bin/pip install dist/*.whl
           test "$(/tmp/clean/bin/pip list --format=freeze | grep -v '^pip\|^setuptools' | wc -l)" = 1
           cd /tmp && /tmp/clean/bin/guardrails-ko check "안녕하세요"
+      - run: |
+          mkdir /tmp/sdist && tar xzf dist/*.tar.gz -C /tmp/sdist --strip-components 1
+          cd /tmp/sdist && pip install -e ".[dev]" && pytest

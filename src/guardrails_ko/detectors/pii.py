@@ -39,6 +39,9 @@ LABELS: dict[str, str] = {
 DEFAULT_TYPES = frozenset(LABELS) - {"BUSINESS_NUMBER"}
 
 _CONTEXT_CHARS = 24
+_OTHER_NUMBER = re.compile(
+    r"(?:주문|송장|운송장|접수|예약|상품|관리|문의|승인|거래|일련|결제|고객|회원|사건|인증|티켓) ?번호(?:는|은|가)?\W{0,3}$"
+)
 
 
 # --- validators -------------------------------------------------------------
@@ -190,6 +193,7 @@ _BARE_LABEL_OK = re.compile(r"원고|피고|피고인|피의자|피해자|참고
 # Words that open with a surname syllable but are never names.
 _NOT_NAMES = frozenset(
     (
+        "부모 선배 조상 신부 천사 지인 유전자 배정 명단 승인 지정 선정 정기 정밀 표본 전수 "
         "고객 고객님 이름 이것 이거 이번 이후 이전 이상 이하 이용 이메일 주소 주문 주민 전화 전체 전부 전달 정보 정말 정도 정상 조회 조건 조사 신청 신규 신분 서류 서비스 서버 "
         "성명 성함 성별 문의 문서 문제 방문 방법 배송 배달 변경 변호사 안내 안녕 안전 오늘 오류 오전 오후 우리 우선 원고 원래 유효 유지 인증 인사 임시 장소 장애 지금 지역 지원 "
         "진행 차량 채팅 최근 최종 추가 하나 하루 하지만 한국 한번 허용 현재 확인 황금 연락처 연락 공개 공지 관리자 기록 기준 기타 나이 나중 남성 여성 여자 남자 노출 도움 도착 "
@@ -213,7 +217,9 @@ _UNIT = (
     r"(?:,? ?\(?[가-힣A-Za-z0-9]{1,12}(?:아파트|빌라|빌딩|오피스텔|타워|맨션|하이츠|자이|푸르지오|래미안|힐스테이트)\)?)?"
     r"(?:,? ?[0-9A-Za-z가-나]{1,4}동)?(?:,? ?(?:지하 ?)?[0-9]{1,3}층)?(?:,? ?[0-9A-Za-z]{1,5}호)?"
 )
-_NUMBER = r"(?:지하 ?|산 ?)?[0-9]{1,4}(?:-[0-9]{1,4})?(?:번지)?(?![0-9])"
+# "지하철로 30분", "기준으로 3일", "인구가 50만": a count, not a building number.
+_COUNTED = r"(?! ?(?:만|천|억|조|원|명|분|초|시간|시(?![가-힣])|시[에부까]|일(?!대|원|부)|개|년|월|주(?!변)|회|번(?!지|길)|킬로|미터|km|m(?![a-z])|kg|%|퍼센트|살|세|건|배|위|대(?!로|지)))"
+_NUMBER = r"(?:지하 ?|산 ?)?[0-9]{1,4}(?:-[0-9]{1,4})?(?:번지)?(?![0-9])" + _COUNTED
 
 RULES: tuple[Rule, ...] = (
     Rule(
@@ -377,23 +383,29 @@ RULES: tuple[Rule, ...] = (
     Rule(
         "NAME",
         re.compile(
-            rf"(?<![가-힣])(?P<v>{_NAME}) ?(?:씨|님|군|양|고객님|선생님|교수님?|박사님?|과장님?|부장님?|차장님?|대리님?|팀장님?|이사님?|사장님?|"
-            r"대표님?|주임님?|환자|변호사|검사|판사|기자|의원)(?![가-힣]{2}(?<!에게)(?<!께서)(?<!한테)(?<!이랑)(?<!이고)(?<!입니))"
+            rf"(?<![가-힣])(?P<v>{_NAME}) ?(?:씨|님|고객님|선생님|교수님?|박사님?|과장님?|부장님?|차장님?|대리님?|팀장님?|이사님?|사장님?|"
+            r"대표님?|주임님?|변호사|판사|검사님|기자|의원)(?![가-힣]{2}(?<!에게)(?<!께서)(?<!한테)(?<!이랑)(?<!이고)(?<!입니))"
         ),
-        lambda m, ctx: 0.75 if len(m.group("v")) >= 3 else 0.55,
+        # Two syllables before a title are mostly ordinary words: 부모님, 기술 이사.
+        lambda m, ctx: 0.75 if len(m.group("v")) >= 3 else 0.0,
         name="name-title",
     ),
     Rule(
         "NAME",
-        re.compile(rf"(?:제 이름은|저는|나는|내 이름은) (?P<v>{_NAME})(?=입니다|이에요|예요|이라고|라고|이야|야|이고|인데)"),
-        lambda m, ctx: 0.9 if "이름" in m.group() else 0.6,
+        re.compile(
+            # "저는 간호사입니다" has the same shape as a name, so 저는 needs "...이라고 합니다".
+            rf"(?:(?:제|내) 이름은 (?P<v>{_NAME})(?=입니다|이에요|예요|이라고|라고|이야|야|이고|인데)"
+            rf"|(?:저는|나는) (?P<w>{_NAME})(?=(?:이라고|라고) (?:합니다|해요|해|하는)))"
+        ),
+        _fixed(0.9),
         name="name-self",
     ),
 )  # fmt: skip
 
 
 def _is_name(value: str) -> bool:
-    return value not in _NOT_NAMES and value[:2] not in _NOT_NAMES
+    # 간호사, 유학생, 관리관: occupations end in syllables that names do not.
+    return value not in _NOT_NAMES and value[:2] not in _NOT_NAMES and value[-1] not in "객사생장관"
 
 
 # --- masking ----------------------------------------------------------------
@@ -445,6 +457,7 @@ class PII(Detector):
     """
 
     name = "pii"
+    types_produced = frozenset(LABELS)
     default_action = Action.MASK
     streamable = True
 
@@ -459,11 +472,13 @@ class PII(Detector):
     ) -> None:
         super().__init__(action=action, actions=actions)
         self.types = frozenset(DEFAULT_TYPES if types is None else types)
-        unknown = (self.types | self.actions.keys()) - LABELS.keys()
+        unknown = self.types - LABELS.keys()
         if unknown:
             raise ValueError(f"unknown PII types: {', '.join(sorted(unknown))}")
         if mask_style not in ("label", "partial", "token"):
             raise ValueError("mask_style must be 'label', 'partial' or 'token'")
+        if isinstance(min_score, bool) or not isinstance(min_score, (int, float)) or not 0 <= min_score <= 1:
+            raise ValueError("min_score must be a number from 0 to 1")
         self.min_score = min_score
         self.mask_style = mask_style
         self._rules = tuple(r for r in RULES if r.type in self.types)
@@ -478,15 +493,21 @@ class PII(Detector):
         found: list[Finding] = []
         for rule in self._rules:
             for m in rule.pattern.finditer(view.text):
-                group = "v" if rule.type == "NAME" else 0
+                group: str | int = 0
+                if rule.type == "NAME":
+                    group = "v" if m.group("v") else "w"
                 start, end = m.span(group)
-                if rule.type == "NAME" and not _is_name(m.group("v")):
+                if rule.type == "NAME" and not _is_name(m.group(group)):
                     continue
                 if rule.name == "name-labelled" and end - start < 3:
                     label = view.text[m.start() : start]
                     if not re.search(r"[:=|\]\n]|[은는이가]\s*$", label) and not _BARE_LABEL_OK.match(label):
                         continue
                 ctx = bool(rule.context and rule.context.search(view.text, max(0, start - _CONTEXT_CHARS), start))
+                if rule.name in ("account", "landline-compact") and _OTHER_NUMBER.search(
+                    view.text, max(0, start - 14), start
+                ):
+                    continue  # "주문번호 2025..." says what the number is
                 score = rule.score(m, ctx)
                 if score < self.min_score:
                     continue

@@ -50,6 +50,7 @@ class Tone(Detector):
     """
 
     name = "tone"
+    types_produced = frozenset({"CASUAL", "POLITE"})
     default_action = Action.WARN
 
     def __init__(
@@ -96,6 +97,7 @@ class Language(Detector):
     """
 
     name = "language"
+    types_produced = frozenset({"NOT_KOREAN", "FOREIGN_SCRIPT"})
     default_action = Action.WARN
 
     def __init__(
@@ -138,6 +140,7 @@ class Length(Detector):
     """Bounds the number of characters."""
 
     name = "length"
+    types_produced = frozenset({"TOO_SHORT", "TOO_LONG"})
     default_action = Action.BLOCK
 
     def __init__(

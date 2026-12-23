@@ -19,6 +19,8 @@ class Detector(ABC):
 
     name: str = ""
     default_action: Action = Action.BLOCK
+    #: Finding types this detector produces; ``None`` leaves ``actions`` unchecked.
+    types_produced: frozenset[str] | None = None
     #: Whether a verdict depends only on nearby text: no finding contains more
     #: than 120 letters and digits with a space among them, and none looks back
     #: further than that. :class:`~guardrails_ko.StreamGuard` releases text early
@@ -32,7 +34,12 @@ class Detector(ABC):
         actions: Mapping[str, Action | str] | None = None,
     ) -> None:
         self.action = self.default_action if action is None else Action.parse(action)
+        if actions is not None and not isinstance(actions, Mapping):
+            raise ValueError(f"{self.name}: 'actions' must map finding types to actions")
         self.actions = {k: Action.parse(v) for k, v in (actions or {}).items()}
+        if self.types_produced is not None and (unknown := self.actions.keys() - self.types_produced):
+            known = ", ".join(sorted(self.types_produced))
+            raise ValueError(f"{self.name}: unknown finding types {sorted(unknown)}; expected {known}")
 
     @abstractmethod
     def detect(self, text: str) -> Iterable[Finding]:
