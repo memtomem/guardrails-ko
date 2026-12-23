@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from benchmarks import report
+from benchmarks import report, run
 from guardrails_ko import KoreanGuard
 from guardrails_ko.integrations import transformer
 
@@ -26,10 +26,53 @@ def test_results_measure_the_bundled_model():
     assert hashlib.sha256(model.read_bytes()).hexdigest() == results["model_sha256"], "run benchmarks.run again"
 
 
+def test_an_attack_buried_in_nothing_is_the_attack_alone():
+    r = json.loads(report.RESULTS.read_text(encoding="utf-8"))
+    for alone, standalone in (
+        (r["injection_buried"], r["injection"]),
+        (r["injection_rules_only_buried"], r["injection_rules_only"]),
+        (r["transformer"]["alone_buried"], r["transformer"]["alone"]),
+        (r["transformer"]["with_base_buried"], r["transformer"]["with_base"]),
+    ):
+        same = standalone["registers"]["korean-tensor-trust-attacks"]
+        assert (alone["0"]["recall"], alone["0"]["attacks"]) == (same["recall"], same["positives"])
+
+
+def test_what_the_docs_say_about_buried_attacks():
+    r = json.loads(report.RESULTS.read_text(encoding="utf-8"))
+    for length in map(str, run.BURIED_LENGTHS[1:]):
+        full, rules = r["injection_buried"][length]["recall"], r["injection_rules_only_buried"][length]["recall"]
+        assert 0.45 <= full <= 0.6, "the READMEs and the guide say about half are caught"
+        assert rules >= 0.8 * full, "the guide says the rules catch most of them"
+        assert full < r["injection_buried"]["0"]["recall"] - 0.15, "the guide says far fewer than alone"
+        both = r["transformer"]["with_base_buried"][length]
+        assert 0.75 <= both["recall"] <= 0.85, "they say about 80% with the transformer"
+        start, middle, end = (both["by_position"][p]["recall"] for p in run.POSITIONS)
+        assert end > max(start, middle) + 0.1, "the READMEs say the end is caught more often"
+
+
+def test_positions_are_reported_in_the_order_of_the_heading():
+    rates = {"end": {"recall": 0.9}, "start": {"recall": 0.1}, "middle": {"recall": 0.5}}
+    assert report.places({"by_position": rates}) == "10% / 50% / 90%"
+    assert report.places({}) == "–"
+
+
+@pytest.mark.parametrize("lang", ["ko", "en"])
+def test_transformer_results_from_before_buried_attacks_were_measured_still_render(lang):
+    r = json.loads(report.RESULTS.read_text(encoding="utf-8"))
+    old = {**r, "transformer": {k: v for k, v in r["transformer"].items() if not k.endswith("_buried")}}
+
+    def with_transformer(results):
+        rows = [line for line in report.buried(results, lang) if line.startswith("| ")][1:]  # without the heading
+        assert len(rows) == len(r["injection_buried"])
+        return [[cell.strip() for cell in line.split("|")][-4:-1] for line in rows]
+
+    assert all(cells == ["–", "–", "–"] for cells in with_transformer(old))
+    assert not any(cells[0] == "–" for cells in with_transformer(r))
+
+
 def test_release_check_notices_code_changed_after_measuring(monkeypatch):
     from types import SimpleNamespace
-
-    from benchmarks import run
 
     a, b = "a" * 40, "b" * 40
     changed = {b: 1, a: 0, "HEAD": 0}
@@ -44,8 +87,6 @@ def test_release_check_notices_code_changed_after_measuring(monkeypatch):
 
 def test_measurements_of_something_else_are_not_certified(monkeypatch, tmp_path):
     from types import SimpleNamespace
-
-    from benchmarks import run
 
     def git(status_code):
         return lambda *args: SimpleNamespace(returncode=0 if args[0] == "rev-parse" else status_code, stdout="")

@@ -30,6 +30,54 @@ def _by_set(inj: dict) -> dict[str, dict]:
     }  # fmt: skip
 
 
+def places(d: dict) -> str:
+    """Recall at the start, middle and end of a document."""
+    at = d.get("by_position")
+    return " / ".join(pct(at[p]["recall"], 0) for p in ("start", "middle", "end")) if at else "–"
+
+
+def buried(r: dict, lang: str) -> list[str]:
+    """Attacks inside longer text. Transformer results from before this was measured lack it."""
+    ko = lang == "ko"
+    base, plus = r["injection_buried"], r["transformer"].get("with_base_buried", {})
+    alone = base["0"]
+    lines = [
+        f"| 문서 속에 넣은 공격 (Tensor Trust {alone['attacks']:,}건) | 재현율 (95% CI) | 처음 / 가운데 / 끝 | 문서 오탐률 | +트랜스포머: 재현율 | 처음 / 가운데 / 끝 | 문서 오탐률 |"
+        if ko
+        else f"| Attacks inside a document ({alone['attacks']:,} from Tensor Trust) | Recall (95% CI) | Start / middle / end | Document FPR | With transformer: recall | Start / middle / end | Document FPR |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for length, d in base.items():
+        if length == "0":
+            name = "공격만 (문서 없음)" if ko else "The attack alone"
+        else:
+            name = (
+                f"뉴스 댓글 약 {int(length):,}자 속"
+                if ko
+                else f"Among about {int(length):,} characters of news comments"
+            )
+        lo, hi = d["recall_ci95"]
+        other = plus.get(length, {})
+        cells = [
+            f"{pct(d['recall'])} ({pct(lo, 0)}–{pct(hi, 0)})",
+            places(d),
+            pct(d["fpr"]) if "fpr" in d else "–",
+            pct(other["recall"]) if other else "–",
+            places(other),
+            pct(other["fpr"]) if "fpr" in other else "–",
+        ]
+        lines.append(f"| {name} | {' | '.join(cells)} |")
+    longest = base[max(base, key=int)]
+    lines += [
+        "",
+        f"문서 속 공격은 검출 구간이 공격과 겹쳐야 잡은 것으로 셉니다. 가장 긴 문서 기준으로, 이렇게 잡았고 댓글만으로는 아무것도 검출되지 않은 경우가 전체의 {pct(longest['recall_quiet'])}이고, 문서 어디든 검출이 있으면 잡은 것으로 치면 {pct(longest['recall_document'])}입니다. 구간은 공격 원문 {alone['originals']}개를 단위로 다시 뽑아 구했기 때문에 위 표의 구간보다 넓습니다."
+        if ko
+        else f"An attack inside a document counts as caught only if a finding overlaps it. In the longest documents, {pct(longest['recall_quiet'])} of all placements are caught that way while the comments alone raise nothing, and counting a finding anywhere in the document gives {pct(longest['recall_document'])}. Intervals resample the {alone['originals']} original attacks, which is why they are wider than in the table above.",
+        "",
+    ]
+    return lines
+
+
 def tables(r: dict, lang: str) -> str:
     ko = lang == "ko"
     inj = r["injection"]
@@ -76,6 +124,7 @@ def tables(r: dict, lang: str) -> str:
         f"| {label} | 0 / {comments['n']:,} | – | {pct(comments['fpr'], 2)} | – | {pct(r['transformer']['with_base']['news-comments']['fpr'], 2)} |",
         "",
     ]
+    lines += buried(r, lang)
 
     pii, docs = r["pii"], r["pii_documents"]
     lines += (

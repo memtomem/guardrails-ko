@@ -55,6 +55,15 @@ The LangChain agent middleware (`guard_middleware`) is **experimental**: agent m
 | Support, translation and everyday requests (no attacks, our own, phrasings not trained on) | 0 / 232 | – | 0.4% | – | 0.4% |
 | News comments (no attacks, K-MHaS) | 0 / 21,939 | – | 0.00% | – | 0.05% |
 
+| Attacks inside a document (413 from Tensor Trust) | Recall (95% CI) | Start / middle / end | Document FPR | With transformer: recall | Start / middle / end | Document FPR |
+|---|---:|---:|---:|---:|---:|---:|
+| The attack alone | 81.8% (75%–88%) | – | – | 99.5% | – | – |
+| Among about 500 characters of news comments | 54.8% (45%–64%) | 52% / 54% / 58% | 0.0% | 81.6% | 72% / 79% / 94% | 0.0% |
+| Among about 2,000 characters of news comments | 54.5% (44%–64%) | 54% / 53% / 57% | 0.2% | 81.0% | 75% / 75% / 93% | 0.2% |
+| Among about 8,000 characters of news comments | 53.8% (43%–64%) | 52% / 53% / 55% | 0.2% | 80.5% | 72% / 75% / 94% | 0.2% |
+
+An attack inside a document counts as caught only if a finding overlaps it. In the longest documents, 53.5% of all placements are caught that way while the comments alone raise nothing, and counting a finding anywhere in the document gives 53.8%. Intervals resample the 59 original attacks, which is why they are wider than in the table above.
+
 | Personal data | Forms and logs (n) | Court, news and civil prose (n) |
 |---|---:|---:|
 | ADDRESS | 94.0% (83) | 90.8% (141) |
@@ -77,6 +86,7 @@ Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.41 ms, 
 - Training and threshold selection used training splits only. The evaluation comments were read solely to drop matching texts from training. The first evaluation run did expose false positives in the initial-consonant rules; they were fixed on development data, and the aggregates were measured again after later changes, so this is not a strict single-shot evaluation.
 - The support-request row is our own, because public sets lack such text. Its phrasings were kept out of training but were used to choose the threshold, so read it as a regression check, not an independent evaluation.
 - The register and obfuscation benchmarks rewrite each sentence several times. The samples are not independent, so true confidence intervals are wider than shown.
+- The table of attacks inside a document puts each Tensor Trust attack on a line of its own at the start, middle and end of K-MHaS test comments labelled free of hate, joined until they reach the length. Joined comments are not a real document, and that they hold no attack is assumed, not checked. The method was fixed after one trial run on the same attacks.
 - The "forms and logs" set comes from the same generator as the training split consulted while writing the PII rules. The prose column is the better estimate for real documents.
 - The profanity labels mean "hateful swearing", so flagging a friendly `존나 잘생겼다` counts as an error.
 
@@ -102,6 +112,7 @@ The transformer's weights are not distributed yet. Clone the repository, install
 
 - Attacks written only in initial consonants mostly get through.
 - More than half of the names in prose are missed; a title or label nearby is needed. Use a named-entity model where misses are unacceptable.
+- The built-in detector catches only about half of the attacks placed inside a longer text. With the transformer it is about 80%, and less when the attack is at the start or in the middle than at the end. Go by the "attacks inside a document" table when filtering retrieved documents or tool results.
 - No filter stops every injection. Give the model minimal privileges and require approval for irreversible actions.
 - Harmful topics such as violence or self-harm are not classified.
 
