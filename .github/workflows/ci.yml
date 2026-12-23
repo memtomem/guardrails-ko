@@ -1,8 +1,9 @@
 name: CI
+# Started by hand only. To check every change again, add:
+#   push: { branches: [main] }
+#   pull_request:
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

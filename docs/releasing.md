@@ -25,7 +25,7 @@
    python -m benchmarks.report --check --release   # after committing the results
    ```
 
-4. Put the date in the changelog heading, `## 1.0.0 (2026-01-31)`. Push and wait for CI on that commit.
+4. Put the date in the changelog heading, `## 1.0.0 (2026-01-31)`. Push, start CI by hand (`gh workflow run ci.yml --ref main`) and wait for it to pass on that commit; it does not start by itself, and the release is refused without it.
 5. Publish a GitHub release with the tag `v1.0.0` on the same commit. Approve the `pypi` environment once `verify` and `gate` have passed.
 6. In a clean environment: `pip install guardrails-ko`, `guardrails-ko check "안녕하세요"`, and, if weights are pinned, `InjectionTransformer.from_hub()` with the `hf` extra.
 
