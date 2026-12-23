@@ -1,3 +1,5 @@
+import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -7,16 +9,77 @@ import pytest
 
 from benchmarks import report
 from guardrails_ko import KoreanGuard
+from guardrails_ko.integrations import transformer
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-@pytest.mark.parametrize(("name", "lang"), [("README.md", "ko"), ("README.en.md", "en")])
+@pytest.mark.parametrize(("name", "lang"), [("README.md", "ko"), ("README.en.md", "en"), (report.CARD, "card")])
 def test_published_numbers_match_the_measurements(name, lang):
-    import json
-
     text = (ROOT / name).read_text(encoding="utf-8")
     assert report.render(text, json.loads(report.RESULTS.read_text(encoding="utf-8")), lang) == text
+
+
+def test_results_measure_the_bundled_model():
+    model = ROOT / "src/guardrails_ko/data/injection.bin"
+    results = json.loads(report.RESULTS.read_text(encoding="utf-8"))
+    assert hashlib.sha256(model.read_bytes()).hexdigest() == results["model_sha256"], "run benchmarks.run again"
+
+
+def test_release_check_notices_code_changed_after_measuring(monkeypatch):
+    from types import SimpleNamespace
+
+    from benchmarks import run
+
+    a, b = "a" * 40, "b" * 40
+    changed = {b: 1, a: 0, "HEAD": 0}
+    monkeypatch.setattr(run, "git", lambda *args: SimpleNamespace(returncode=changed[args[2]]))
+    new, old = {"commit": a, "dirty": False}, {"commit": b, "dirty": False}
+    assert report.unreleasable({**new, "transformer": new}) == []
+    assert len(report.unreleasable({**old, "transformer": old})) == 2
+    assert len(report.unreleasable({**new, "transformer": {**new, "dirty": True}})) == 1
+    assert len(report.unreleasable({**new, "transformer": {}})) == 1
+    assert len(report.unreleasable({**new, "commit": "HEAD", "transformer": new})) == 1
+
+
+def test_measurements_of_something_else_are_not_certified(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from benchmarks import run
+
+    def git(status_code):
+        return lambda *args: SimpleNamespace(returncode=0 if args[0] == "rev-parse" else status_code, stdout="")
+
+    monkeypatch.setattr(run, "PACKAGE", run.ROOT / "src/guardrails_ko")
+    monkeypatch.setattr(run, "git", git(0))
+    assert run.provenance()["dirty"] is False
+    monkeypatch.setattr(run, "git", git(128))
+    assert run.provenance()["dirty"] is True
+    monkeypatch.setattr(run, "git", git(0))
+    monkeypatch.setattr(run, "PACKAGE", tmp_path)
+    assert run.provenance()["dirty"] is True
+
+
+def test_weights_are_pinned_completely_or_not_at_all():
+    assert (transformer.HUB_REPO is None) == (transformer.HUB_REVISION is None)
+    assert transformer.HUB_REVISION is None or transformer.is_commit(transformer.HUB_REVISION)
+
+
+def test_docs_offer_published_weights_only_when_there_are_any():
+    for name in ("README.md", "README.en.md", "docs/guide.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert ("from_hub()" in text) is (transformer.HUB_REVISION is not None), name
+
+
+@pytest.mark.parametrize("name", ["README.md", "README.en.md"])
+def test_readme_links_work_outside_the_repository(name):
+    # PyPI shows the README, where a relative link leads nowhere.
+    links = re.findall(r"\]\(([^)]+)\)", (ROOT / name).read_text(encoding="utf-8"))
+    here = "https://github.com/pandas-studio/guardrails-ko/blob/main/"
+    assert links and all(link.startswith(("https://", "#")) for link in links)
+    for link in links:
+        if link.startswith(here):
+            assert (ROOT / link.removeprefix(here).partition("#")[0]).exists(), link
 
 
 def test_readme_claims():

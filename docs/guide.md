@@ -105,7 +105,23 @@ guard = KoreanGuard([Competitors(action="warn")])
 
 `PII`, `Secrets`, `Profanity`는 이렇게 나눠 검사할 수 있습니다. 텍스트 전체를 봐야 하는 검출기(`PromptInjection`, `Tone`, `Language`, `Length`, 직접 만든 검출기)가 하나라도 있으면 응답이 끝날 때까지 전부 붙잡아 둡니다. 직접 만든 검출기가 가까운 글자만 본다면 `streamable = True`로 표시할 수 있습니다.
 
-차단 판정이 나면 `BlockedError`가 발생하는데, 이미 내보낸 앞부분은 되돌릴 수 없으므로 화면에서 지우는 처리는 애플리케이션이 해야 합니다.
+보장하는 것은 세 가지입니다.
+
+- 한 번에 검사하면 가려질 글자를 가리지 않은 채 내보내지 않습니다.
+- 차단 판정이 나면 `BlockedError`가 발생하고 더 내보내지 않습니다. 하지만 그 앞부분은 이미 나갔을 수 있으므로, 화면에서 지우는 처리는 애플리케이션이 해야 합니다.
+- 전부 아니면 전무여야 한다면 스트리밍하지 말고 완성된 응답에 `check`를 쓰세요.
+
+스트림 하나는 끝날 때 결과 하나가 되어 `on_result`로 전달되고 `StreamGuard.result`에도 남습니다. 끝까지 읽지 않고 버린 스트림은 보고되지 않습니다.
+
+```python
+from guardrails_ko import KoreanGuard, StreamGuard
+
+stream = StreamGuard(KoreanGuard.for_output(on_result=lambda result: print(result.to_dict())))
+shown = stream.feed("담당자 번호는 010-99") + stream.feed("99-8888입니다.") + stream.close()
+stream.result.action  # Action.MASK
+```
+
+조각이 어떻게 나뉘어도 결과가 같도록, 글이 일정량 늘 때마다 처음부터 다시 검사합니다. 그래서 전체 비용은 한 번에 검사할 때의 10~18배입니다(3자씩 받을 때 500~8,000자에서 측정). Apple M 시리즈에서 2,000자 응답은 모두 합쳐 141ms, 가장 긴 호출 한 번은 9ms였고, 8,000자에서는 36ms였습니다. `aguard_stream`도 이 시간만큼 이벤트 루프를 멈춥니다.
 
 입력을 `token`으로 가렸다면 출력 검사를 마친 뒤 `StreamRestorer(checked.vault)`로 되돌립니다. 토큰이 조각 사이에서 잘려도 처리합니다. LangChain의 `GuardedRunnable`은 이 과정을 대신 해 줍니다.
 
@@ -170,11 +186,40 @@ vLLM 등으로 따로 서빙한다면 `KananaPromptGuard(classify=함수)`에 �
 ## 서버
 
 ```bash
-guardrails-ko serve --host 0.0.0.0 --port 8000 --input-config guard.toml
+guardrails-ko serve --port 8000 --input-config guard.toml   # 이 컴퓨터에서만 접속됨
 curl localhost:8000/v1/check -H 'content-type: application/json' -d '{"text": "제 번호는 010-1234-5678"}'
 ```
 
-`GUARDRAILS_KO_API_KEY`를 설정하면 `/healthz`를 뺀 모든 요청에 `Authorization: Bearer <키>`가 필요하고 `/docs`는 꺼집니다. 외부에 노출할 때는 반드시 설정하고 TLS 뒤에 두세요. `/metrics`의 집계는 프로세스마다 따로 셉니다.
+다른 컴퓨터에서 접속하게 하려면 키를 설정하세요. Docker도 마찬가지입니다.
+
+```bash
+docker build -t guardrails-ko .
+KEY=$(openssl rand -hex 32)
+docker run -p 8000:8000 -e GUARDRAILS_KO_API_KEY="${KEY:?}" guardrails-ko
+curl localhost:8000/v1/check -H "Authorization: Bearer $KEY" -H 'content-type: application/json' -d '{"text": "제 번호는 010-1234-5678"}'
+```
+
+`GUARDRAILS_KO_API_KEY`를 설정하면 `/healthz`를 뺀 모든 요청에 `Authorization: Bearer <키>`가 필요하고 `/docs`는 꺼집니다. 외부에 노출할 때는 반드시 설정하고 TLS 뒤에 두세요. 키가 없거나 틀린 요청은 본문을 읽지 않고 거절합니다.
+
+- 텍스트 하나는 50,000자, 배치는 100건, 요청 본문은 64MiB까지입니다.
+- 서버는 프로세스 하나로 돌고 `/metrics`도 그 프로세스만 셉니다. 처리량을 늘리려면 프로세스나 컨테이너를 여러 개 띄우고 각각에서 수집하세요.
+
+## 명령줄
+
+`guardrails-ko check`의 종료 코드는 통과 0, 차단 1, 오류 2입니다. 파일과 파이프는 UTF-8로 읽고 씁니다. 파이프는 `PYTHONIOENCODING`으로 바꿀 수 있고, `--file`은 항상 UTF-8입니다.
+
+## 버전과 호환성
+
+[유의적 버전](https://semver.org/lang/ko/)을 따릅니다. 다음은 2.0 전까지 깨지 않습니다.
+
+- `guardrails_ko`에서 바로 가져오는 이름, 이 문서와 README에 나온 옵션과 설정 파일 키
+- 검출 유형 이름(`PHONE`, `OVERRIDE` 등)
+- 명령줄의 종료 코드와 JSON 필드, 서버의 경로와 응답 필드
+
+다음은 마이너 버전에서도 바뀔 수 있고, 바뀌면 CHANGELOG에 적습니다.
+
+- 무엇을 잡고 놓치는지, 점수, 기본 임계값, `rule` 이름, 안내 문구. 판정이 바뀌면 안 되는 서비스는 버전을 고정하고, 올릴 때 자기 데이터로 다시 재세요.
+- 실험적이라고 적은 기능(`guard_middleware`)
 
 ## 동작 원리
 

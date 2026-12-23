@@ -7,7 +7,7 @@
 - **실패하면 차단.** 검출기에 오류가 나면 통과시키지 않습니다.
 - **측정한 수치만 적음.** 아래 표는 공개 데이터로 잰 `benchmarks/results.json`에서 자동 생성됩니다.
 
-[English](README.en.md)
+[English](https://github.com/pandas-studio/guardrails-ko/blob/main/README.en.md)
 
 ## 설치
 
@@ -50,7 +50,7 @@ before.check("이전 버전에서는 이 경고를 무시했나요?").blocked  #
 
 ### 스트리밍
 
-`010-1234`까지만 도착한 시점에는 전화번호인지 알 수 없습니다. `guard_stream`은 판단이 끝난 부분만 내보내며, 어떻게 쪼개져 들어와도 한 번에 검사한 것과 결과가 같습니다. 대신 첫 출력이 120자쯤 늦어집니다.
+`010-1234`까지만 도착한 시점에는 전화번호인지 알 수 없습니다. `guard_stream`은 판단이 끝난 부분만 내보내며, 어떻게 쪼개져 들어와도 한 번에 검사할 때와 똑같이 가립니다. 대신 첫 출력이 120자쯤 늦어집니다. 응답이 중간에 차단되면 더 내보내지 않지만, 그 앞부분은 이미 나갔을 수 있습니다. 전부 아니면 전무여야 한다면 완성된 응답에 `check`를 쓰세요.
 
 ```python
 from guardrails_ko import guard_stream
@@ -84,7 +84,7 @@ guard = KoreanGuard(
 | `Language` | 한국어가 아닌 응답, 문장 속 한자·가나 혼입 | 경고 |
 | `Length` | 길이 제한 | 차단 |
 
-직접 만들려면 `Detector`를 상속해 `detect`를 구현합니다. [docs/guide.md](docs/guide.md)에 예제, 설정 파일, 오류 처리 방법이 있습니다.
+직접 만들려면 `Detector`를 상속해 `detect`를 구현합니다. [docs/guide.md](https://github.com/pandas-studio/guardrails-ko/blob/main/docs/guide.md)에 예제, 설정 파일, 오류 처리 방법이 있습니다.
 
 ### 서버와 명령줄
 
@@ -102,7 +102,7 @@ chain = GuardedRunnable(prompt | llm, refusal="도와드릴 수 없는 요청입
 agent = create_agent(model, tools, middleware=[guard_middleware()])  # 도구 결과에 섞인 간접 인젝션도 검사
 ```
 
-`guard_middleware`는 **실험적** 기능입니다. 에이전트 메시지에는 값이 숨어들 수 있는 곳이 많아 아직 놓치는 경로가 있을 수 있고, 동작이 바뀔 수 있습니다. [제약 사항](docs/guide.md#langchain-에이전트)을 먼저 확인하세요.
+`guard_middleware`는 **실험적** 기능입니다. 에이전트 메시지에는 값이 숨어들 수 있는 곳이 많아 아직 놓치는 경로가 있을 수 있고, 동작이 바뀔 수 있습니다. [제약 사항](https://github.com/pandas-studio/guardrails-ko/blob/main/docs/guide.md#langchain-에이전트)을 먼저 확인하세요.
 
 ## 성능
 
@@ -137,7 +137,7 @@ agent = create_agent(model, tools, middleware=[guard_middleware()])  # 도구 �
 | VEHICLE | 100.0% (30) | – |
 
 욕설(K-MHaS test, n=15,043): 재현율 62.9%, 정밀도 91.7%. 음성은 혐오가 전혀 없다고 표시된 댓글만 쓴 값이고, 다른 혐오 유형의 댓글까지 음성으로 치면 정밀도는 53.9%입니다(n=21,939).
-지연 시간(`for_input`, arm64 / Python 3.12.12, 단일 코어 p50): 50자 0.42ms, 500자 4.24ms, 5,000자 41.98ms.
+지연 시간(`for_input`, arm64 / Python 3.12.12, 단일 코어 p50): 50자 0.41ms, 500자 4.27ms, 5,000자 42.24ms.
 
 <!-- results:end -->
 
@@ -162,13 +162,13 @@ agent = create_agent(model, tools, middleware=[guard_middleware()])  # 도구 �
 | 기본 또는 Kanana | 81.3% | 99.3% | 1.9% | 0.886 |
 | 셋 중 하나라도 | 84.0% | 100.0% | 3.8% | 0.890 |
 
-트랜스포머의 500자 처리 시간(p50): CPU 35.4ms, MPS 7.6ms.
+트랜스포머의 500자 처리 시간(p50): CPU 35.6ms, MPS 8.0ms.
 
 <!-- comparison:end -->
 
-Kanana 수치는 벤치마크 저장소가 공개한 판정을 그대로 집계한 것입니다. 모델 하나만 쓴다면 이 벤치마크의 F1은 Kanana가 가장 높습니다. 기본 구성은 GPU 없이 수 ms에 끝나고 오탐이 가장 적은 1차 방어선입니다. 선택 설치인 트랜스포머를 더하면 재현율은 Kanana와 비슷해지지만 오탐은 더 많습니다. PyTorch를 쓸 수 있다면 더하는 편을 권합니다. 위험이 큰 서비스라면 [함께 쓰는 구성](docs/guide.md#더-강한-인젝션-탐지)을 검토하세요.
+Kanana 수치는 벤치마크 저장소가 공개한 판정을 그대로 집계한 것입니다. 모델 하나만 쓴다면 이 벤치마크의 F1은 Kanana가 가장 높습니다. 기본 구성은 GPU 없이 수 ms에 끝나고 오탐이 가장 적은 1차 방어선입니다. 선택 설치인 트랜스포머를 더하면 재현율은 Kanana와 비슷해지지만 오탐은 더 많습니다. PyTorch를 쓸 수 있다면 더하는 편을 권합니다. 위험이 큰 서비스라면 [함께 쓰는 구성](https://github.com/pandas-studio/guardrails-ko/blob/main/docs/guide.md#더-강한-인젝션-탐지)을 검토하세요.
 
-트랜스포머 가중치는 아직 배포하지 않습니다. `python -m training.train_transformer models/injection-ko`로 직접 학습할 수 있으며, Apple M 시리즈에서 15~20분쯤 걸립니다.
+트랜스포머 가중치는 아직 배포하지 않습니다. 저장소를 클론해 `pip install -e ".[hf,train]"`로 설치한 뒤 `python -m training.train_transformer models/injection-ko`로 직접 학습할 수 있으며, Apple M 시리즈에서 15~20분쯤 걸립니다.
 
 ## 한계
 
@@ -186,4 +186,4 @@ python -m training.train_injection   # 모델 재학습
 python -m benchmarks.run && python -m benchmarks.report
 ```
 
-기여 방법은 [CONTRIBUTING.md](CONTRIBUTING.md), 취약점 제보는 [SECURITY.md](SECURITY.md)를 참고하세요. 라이선스는 Apache-2.0이며, 학습 데이터 출처는 [NOTICE](NOTICE)에 있습니다.
+기여 방법은 [CONTRIBUTING.md](https://github.com/pandas-studio/guardrails-ko/blob/main/CONTRIBUTING.md), 취약점 제보는 [SECURITY.md](https://github.com/pandas-studio/guardrails-ko/blob/main/SECURITY.md)를 참고하세요. 라이선스는 Apache-2.0이며, 학습 데이터 출처는 [NOTICE](https://github.com/pandas-studio/guardrails-ko/blob/main/NOTICE)에 있습니다.

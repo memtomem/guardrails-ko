@@ -18,9 +18,15 @@ HTTP server answered with mock results.
 
 ### Added
 
+- A stream reports one result to `on_result` when it ends, also available as
+  `StreamGuard.result`.
+- The HTTP server checks the key and a 64 MiB limit before it reads a body.
+- Command line input and output are UTF-8 when redirected, also on Windows.
+- Invalid settings are rejected when a guard is built.
 - Streaming, reversible masking, credential detection, script-leak detection, an
-  injection model, LangChain agent middleware (experimental), a trainable transformer detector and a Kanana
-  Safeguard adapter.
+  injection model, LangChain agent middleware (experimental), a transformer
+  detector that can be trained or loaded from a pinned Hugging Face commit, and a
+  Kanana Safeguard adapter.
 
 ### Removed
 
