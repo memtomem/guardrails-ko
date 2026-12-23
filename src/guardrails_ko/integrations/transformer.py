@@ -8,15 +8,24 @@ model directory made by ``training/train_transformer.py``.
 from __future__ import annotations
 
 import json
+import math
 import threading
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 from ..detectors.base import Detector
-from ..text import readable
+from ..text import View, readable
 from ..types import Action, Finding
 
 SETTINGS = "guardrails_ko.json"
+
+
+def _views(text: str) -> list[View]:
+    """The visible text and, if there is any, what Unicode tags spell out."""
+    views = [readable(text)]
+    if any("\U000e0020" <= c <= "\U000e007e" for c in text):
+        views.append(readable(text, tags=True))
+    return views
 
 
 class InjectionTransformer(Detector):
@@ -46,6 +55,8 @@ class InjectionTransformer(Detector):
 
         settings = json.loads((Path(path) / SETTINGS).read_text(encoding="utf-8"))
         self.threshold = float(settings["threshold"] if threshold is None else threshold)
+        if not 0 < self.threshold <= 1:
+            raise ValueError("threshold must be in (0, 1]")
         self._max_tokens = int(settings["max_tokens"])
         if device is None:
             device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
@@ -79,6 +90,8 @@ class InjectionTransformer(Detector):
             for i in range(0, len(offsets), 16):
                 batch = {k: v[i : i + 16].to(self._device) for k, v in inputs.items()}
                 scores += self._model(**batch).logits.float().softmax(-1)[:, 1].cpu().tolist()
+        if not all(map(math.isfinite, scores)):
+            raise RuntimeError("model returned a non-finite score")
         out = []
         for spans, score in zip(offsets, scores, strict=True):
             real = [(a, b) for a, b in spans if b > a]
@@ -87,12 +100,13 @@ class InjectionTransformer(Detector):
         return out
 
     def score(self, text: str) -> float:
-        return max((s for *_, s in self.windows(readable(text).text)), default=0.0)
+        return max((s for view in _views(text) for *_, s in self.windows(view.text)), default=0.0)
 
     def detect(self, text: str) -> Iterable[Finding]:
-        view = readable(text)
-        for start, end, score in self.windows(view.text):
-            if score >= self.threshold:
+        for view in _views(text):
+            for start, end, score in self.windows(view.text):
+                if score < self.threshold:
+                    continue
                 yield Finding(
                     self.name, "MODEL", *view.span(start, end), score, "프롬프트 인젝션 의심", rule="transformer"
                 )

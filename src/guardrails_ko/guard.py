@@ -90,8 +90,8 @@ class KoreanGuard:
     def check_parts(self, parts: Sequence[str]) -> tuple[Result, list[str]]:
         """Check text that arrives in pieces, such as message content blocks.
 
-        The pieces are read both one by one and as one text, and whatever either
-        reading finds is acted on. Returns the result for the joined text and
+        The pieces are read one by one, in runs of two and three, and as one
+        text, and whatever any reading finds is acted on. Returns the result for the joined text and
         the masked pieces; a mask that spans pieces is written into the first.
         """
         for part in parts:
@@ -126,12 +126,19 @@ class KoreanGuard:
         by_detector: dict[str, list[Finding]] = {}
         for f in findings:
             by_detector.setdefault(f.detector, []).append(f)
-        begin = 0
+        starts = [0]
         for part in parts:
-            for f in self.find(part):
-                moved = replace(f, start=f.start + begin, end=f.end + begin)
-                by_detector.setdefault(f.detector, []).append(moved)
-            begin += len(part)
+            starts.append(starts[-1] + len(part))
+        # A value may span a few pieces and be spoiled by the next one, as in
+        # "010-1234", "-5678", "9개", so short runs of pieces are read as well.
+        for width in (1, 2, 3):
+            for i in range(len(parts) - width + 1):
+                if width == len(parts):
+                    continue  # the whole text, already searched
+                begin = starts[i]
+                for f in self.find(text[begin : starts[i + width]]):
+                    moved = replace(f, start=f.start + begin, end=f.end + begin)
+                    by_detector.setdefault(f.detector, []).append(moved)
         fused = [f for group in by_detector.values() for f in merge_overlaps(group)]
         return sorted((replace(f, text=text[f.start : f.end]) for f in fused), key=lambda f: (f.start, f.end))
 
@@ -193,7 +200,9 @@ class KoreanGuard:
                 write = getattr(by_name[best.detector], "mask", None)
                 try:
                     replacement = (
-                        write(replace(best, start=start, end=end, text=original)) if write else "*" * len(original)
+                        write(replace(best, start=start, end=end, text=original, fused=best.fused or len(group) > 1))
+                        if write
+                        else "*" * len(original)
                     )
                 except Exception as exc:
                     logger.error("masking by %s failed: %s", best.detector, type(exc).__name__)

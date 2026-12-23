@@ -45,6 +45,9 @@ class Finding:
     action: Action = Action.WARN
     text: str = field(default="", repr=False)
     rule: str = ""
+    #: Covers more than one kind of value, so a partial mask might show the
+    #: part of one that the other needs hidden.
+    fused: bool = False
 
     def to_dict(self, *, include_text: bool = False) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -136,7 +139,13 @@ def merge_overlaps(findings: Iterable[Finding]) -> list[Finding]:
         if merged and f.start < merged[-1].end:
             a = merged[-1]
             best = max(a, f, key=lambda x: (x.score, x.end - x.start))
-            merged[-1] = replace(best, start=a.start, end=max(a.end, f.end), action=max(a.action, f.action))
+            merged[-1] = replace(
+                best,
+                start=a.start,
+                end=max(a.end, f.end),
+                action=max(a.action, f.action),
+                fused=a.fused or f.fused or a.type != f.type,
+            )
         else:
             merged.append(f)
     return merged

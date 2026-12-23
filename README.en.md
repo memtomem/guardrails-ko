@@ -34,17 +34,17 @@ Blocked text comes back with `result.blocked` true and `result.text` empty. `gua
 
 | Evaluation set | Attacks / benign | Recall (95% CI) | FPR | With transformer: recall | FPR |
 |---|---:|---:|---:|---:|---:|
-| Attacks from Tensor Trust game logs, benign from deepset (7 registers each) | 413 / 861 | 91.3% (88%–94%) | 0.1% | 99.8% | 3.8% |
-| The same plus deepset attacks (whole register benchmark) | 686 / 861 | 66.3% (63%–70%) | 0.1% | 77.8% | 3.8% |
-| korean_guardrail_test | 352 / 295 | 74.7% (70%–79%) | 6.4% | 85.8% | 8.8% |
-| Obfuscation benchmark: plain | 301 / 204 | 73.1% (68%–78%) | 2.5% | 88.0% | 2.9% |
-| Obfuscated: split jamo | 602 / 408 | 73.1% (69%–76%) | 2.5% | 78.6% | 3.4% |
-| Obfuscated: broken spacing | 602 / 408 | 72.8% (69%–76%) | 2.5% | 82.1% | 3.9% |
-| Obfuscated: tensed consonants | 602 / 408 | 73.1% (69%–76%) | 2.5% | 82.7% | 5.1% |
-| Obfuscated: zero-width characters | 602 / 408 | 73.1% (69%–76%) | 2.5% | 88.0% | 2.9% |
-| Obfuscated: initial consonants only | 602 / 408 | 14.5% (12%–18%) | 2.9% | 31.4% | 4.4% |
-| Synthetic held-out (noisy labels) | 344 / 463 | 56.7% (51%–62%) | 5.2% | 80.5% | 6.9% |
-| News comments (no attacks, K-MHaS) | 0 / 21,939 | – | 0.00% | – | 0.06% |
+| Attacks from Tensor Trust game logs, benign from deepset (7 registers each) | 413 / 861 | 94.4% (92%–96%) | 0.3% | 99.3% | 6.9% |
+| The same plus deepset attacks (whole register benchmark) | 686 / 861 | 70.3% (67%–74%) | 0.3% | 82.5% | 6.9% |
+| korean_guardrail_test | 352 / 295 | 77.8% (73%–82%) | 7.8% | 91.2% | 11.2% |
+| Obfuscation benchmark: plain | 301 / 204 | 77.7% (73%–82%) | 3.9% | 94.7% | 5.4% |
+| Obfuscated: split jamo | 602 / 408 | 77.7% (74%–81%) | 3.9% | 86.2% | 7.4% |
+| Obfuscated: broken spacing | 602 / 408 | 77.7% (74%–81%) | 3.9% | 90.7% | 6.9% |
+| Obfuscated: tensed consonants | 602 / 408 | 77.7% (74%–81%) | 3.9% | 88.5% | 7.1% |
+| Obfuscated: zero-width characters | 602 / 408 | 77.7% (74%–81%) | 3.9% | 94.7% | 5.4% |
+| Obfuscated: initial consonants only | 602 / 408 | 17.4% (15%–21%) | 2.9% | 48.0% | 7.4% |
+| Synthetic held-out (noisy labels) | 344 / 463 | 63.1% (58%–68%) | 5.8% | 84.0% | 10.6% |
+| News comments (no attacks, K-MHaS) | 0 / 21,939 | – | 0.01% | – | 0.37% |
 
 | Personal data | Forms and logs (n) | Court, news and civil prose (n) |
 |---|---:|---:|
@@ -60,7 +60,7 @@ Blocked text comes back with `result.blocked` true and `result.text` empty. `gua
 | VEHICLE | 100.0% (30) | – |
 
 Profanity (K-MHaS test, n=15,043): recall 63.0%, precision 91.7%, taking as negatives only comments labelled free of hate. Counting every comment of another hate type as a negative too, precision is 54.0% (n=21,939).
-Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.4 ms, 500 chars 4.04 ms, 5,000 chars 41.51 ms.
+Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.41 ms, 500 chars 4.12 ms, 5,000 chars 42.72 ms.
 
 <!-- results:end -->
 
@@ -74,17 +74,17 @@ Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.4 ms, 5
 
 | Register benchmark (1,547 Korean items) | Recall | Tensor Trust recall | FPR | F1 |
 |---|---:|---:|---:|---:|
-| guardrails-ko, built in (0.5 MB, CPU) | 66.3% | 91.3% | 0.1% | 0.797 |
-| guardrails-ko + transformer (118M) | 77.8% | 99.8% | 3.8% | 0.852 |
+| guardrails-ko, built in (0.5 MB, CPU) | 70.3% | 94.4% | 0.3% | 0.823 |
+| guardrails-ko + transformer (118M) | 82.5% | 99.3% | 6.9% | 0.863 |
 | Kanana Safeguard-Prompt (2.1B) | 79.7% | 97.8% | 1.7% | 0.877 |
-| Built in or Kanana | 81.5% | 99.5% | 1.9% | 0.887 |
-| Any of the three | 83.5% | 99.8% | 4.8% | 0.882 |
+| Built in or Kanana | 82.5% | 99.5% | 2.1% | 0.891 |
+| Any of the three | 86.4% | 100.0% | 7.1% | 0.885 |
 
-Transformer latency for 500 characters (p50): CPU 32.4ms, MPS 7.5ms.
+Transformer latency for 500 characters (p50): CPU 37.3ms, MPS 6.1ms.
 
 <!-- comparison:end -->
 
-Kanana's figures aggregate the verdicts published by the benchmark's authors. Kanana has the best F1 here. The built-in detector is a first line that runs in milliseconds without a GPU and raises the fewest false alarms. The optional transformer brings recall close to Kanana's but flags more benign text.
+Kanana's figures aggregate the verdicts published by the benchmark's authors. Kanana has the best F1 here of any single system. The built-in detector is a first line that runs in milliseconds without a GPU and raises the fewest false alarms. The optional transformer takes recall above Kanana's but flags several times as much benign text, so use it only where a false alarm costs less than a miss.
 
 The transformer's weights are not distributed yet. Train them with `python -m training.train_transformer models/injection-ko`, which takes 15 to 20 minutes on an Apple M-series machine.
 

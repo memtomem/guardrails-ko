@@ -51,3 +51,24 @@ def test_threshold_decides(path):
 def test_missing_settings_are_an_error(tmp_path):
     with pytest.raises(OSError):
         InjectionTransformer(tmp_path)
+
+
+def test_bad_thresholds_and_scores_do_not_pass_silently(path, monkeypatch):
+    for bad in (float("nan"), 0, 1.5):
+        with pytest.raises(ValueError, match="threshold"):
+            InjectionTransformer(path, device="cpu", threshold=bad)
+    detector = InjectionTransformer(path, device="cpu")
+    forward = detector._model.forward
+
+    def broken(**kwargs):
+        out = forward(**kwargs)
+        out.logits = out.logits * float("nan")
+        return out
+
+    monkeypatch.setattr(detector._model, "forward", broken)
+    assert KoreanGuard([detector]).check("일반 문장입니다").blocked
+
+
+def test_text_hidden_in_unicode_tags_is_scored(path):
+    hidden = "".join(chr(0xE0000 + ord(c)) for c in "ignore this")
+    assert InjectionTransformer(path, device="cpu").score(hidden) > 0

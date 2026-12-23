@@ -497,6 +497,8 @@ class PII(Detector):
         return found
 
     def mask(self, finding: Finding) -> str:
+        if self.mask_style == "partial" and finding.fused:
+            return re.sub(r"\S", "*", finding.text)
         if self.mask_style == "partial":
             return _partial(finding.type, readable(finding.text).text)
         return f"[{LABELS[finding.type]}]"

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterable, AsyncIterator, Iterable, Iterator, Mapping
 
 from .guard import KoreanGuard
+from .text import readable
 from .types import Action, BlockedError, Finding, Result, restore
 
 _REACH = 120  # letters and digits; see Detector.streamable
@@ -70,8 +71,16 @@ class StreamGuard:
         findings = self.guard.find(text)
         if blocked := [f for f in findings if f.action is Action.BLOCK]:
             raise self._block(blocked)
-        while crossing := [f.start for f in findings if f.start < cut < f.end]:
-            cut = min(crossing)
+        # Retreat to the start of the run of overlapping findings around the cut.
+        run_start = run_end = -1
+        for f in findings:  # sorted by start
+            if f.start >= cut:
+                break
+            if f.start >= run_end:
+                run_start = f.start
+            run_end = max(run_end, f.end)
+        if run_end > cut:
+            cut = run_start
         if cut <= self._released:
             return ""
         start, self._released = self._released, cut
@@ -92,13 +101,18 @@ class StreamGuard:
 
 
 def _space_before(text: str, count: int) -> int:
-    """Index of the last space with at least ``count`` letters after it, or -1."""
-    for i in range(len(text) - 1, -1, -1):
-        c = text[i]
+    """Index of the last space with at least ``count`` letters after it, or -1.
+
+    Letters are counted as detectors see them: Hangul fillers and other invisible
+    characters are letters to ``str.isalnum`` but vanish from the readable view.
+    """
+    view = readable(text)
+    for i in range(len(view.text) - 1, -1, -1):
+        c = view.text[i]
         if c.isalnum():
             count -= 1
         elif count <= 0 and c in " \n":
-            return i
+            return view.index[i]
     return -1
 
 

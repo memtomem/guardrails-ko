@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Iterator
 from dataclasses import replace
 from typing import Any
 
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.runnables import Runnable, RunnableConfig
 
 from ..guard import KoreanGuard
@@ -98,35 +98,61 @@ class GuardedRunnable(Runnable[str, str]):
         return self.refusal
 
 
-def _guard_content(content: Any, guard: KoreanGuard) -> Any:
-    """Checked copy of message content; raises :class:`BlockedError`.
+_TEXT_BLOCKS = ("text", "input_text", "output_text")
+_MEDIA_BLOCKS = ("image", "image_url", "input_image", "audio", "input_audio", "video", "file", "input_file")
 
-    Blocks that are not text, such as images, stay in place unchecked.
+
+def _guard_content(content: Any, guard: KoreanGuard) -> Any:
+    """Checked copy of incoming message content; raises :class:`BlockedError`.
+
+    Media blocks stay in place unchecked. Every string in any other kind of
+    block is checked, since it is unknown which of them the model will read.
     """
-    blocks: list[Any] = [content] if isinstance(content, str) else list(content)
+    if isinstance(content, str):
+        return guard.validate(content).text
+    blocks = list(content)
     at: list[int] = []
     texts: list[str] = []
     for i, block in enumerate(blocks):
-        text = block if isinstance(block, str) else block.get("text") if block.get("type") == "text" else None
-        if isinstance(text, str):
-            at.append(i)
-            texts.append(text)
+        if isinstance(block, str):
+            text = block
+        elif block.get("type") in _TEXT_BLOCKS and isinstance(block.get("text"), str):
+            text = block["text"]
+        else:
+            if block.get("type") not in _MEDIA_BLOCKS:
+                blocks[i] = _guard_arguments(block, guard)
+            continue
+        at.append(i)
+        texts.append(text)
     result, masked = guard.check_parts(texts)
     if result.blocked:
         raise BlockedError(result)
     for i, text in zip(at, masked, strict=True):
         blocks[i] = text if isinstance(blocks[i], str) else {**blocks[i], "text": text}
-    return blocks[0] if isinstance(content, str) else blocks
+    return blocks
 
 
 def _guard_arguments(value: Any, guard: KoreanGuard) -> Any:
     if isinstance(value, str):
-        return guard.validate(value, stage="output").text
+        return guard.validate(value).text
     if isinstance(value, dict):
         return {k: _guard_arguments(v, guard) for k, v in value.items()}
     if isinstance(value, list):
         return [_guard_arguments(v, guard) for v in value]
     return value
+
+
+#: Stands in for a message whose content was blocked.
+BLOCKED = "[차단된 내용]"
+
+
+def _reply_texts(message: AIMessage) -> list[str]:
+    if isinstance(message.content, str):
+        return [message.content]
+    texts = [
+        b if isinstance(b, str) else b.get("text") if b.get("type") in _TEXT_BLOCKS else None for b in message.content
+    ]
+    return [t for t in texts if isinstance(t, str)]
 
 
 def guard_middleware(
@@ -137,16 +163,19 @@ def guard_middleware(
 ) -> Any:
     """Middleware for ``langchain.agents.create_agent``.
 
-    Before each model call it checks the messages that arrived since the last
-    model turn. Tool results are included, because that is where indirect
-    injection enters. After the call it checks the reply and the arguments of
-    any tool calls. Masking is one-way here (``[전화번호]``): the agent's state
-    must not depend on a vault that lives outside it.
+    Checks user messages before each model call, tool results before they enter
+    the agent's state, and replies with their tool-call arguments before those
+    do. A blocked user message ends the run with ``refusal``; a blocked tool
+    result is replaced by a notice and the agent carries on without it. Masking
+    is one-way (``[전화번호]``), as the state must not depend on an outside vault.
 
-    The reply is checked before it enters the agent's state, so the ``values``
-    and ``updates`` streams carry checked messages. ``stream_mode="messages"``
-    does not: it emits tokens straight from the model. Structured responses are
-    not checked either.
+    Replies are rebuilt from checked text and tool calls. Anything else a
+    provider attaches, including reasoning blocks and their signatures, is
+    dropped, so do not combine this with a model that must have them returned.
+
+    ``stream_mode="messages"`` emits tokens straight from the model, unchecked.
+    ``values`` begins with the user's own message as sent. Structured responses
+    and tool results returned as ``Command`` are not checked on entry.
     """
     from langchain.agents.middleware import AgentMiddleware, hook_config
 
@@ -172,7 +201,7 @@ def guard_middleware(
                 try:
                     content = _guard_content(message.content, incoming)
                 except BlockedError:
-                    blocked, content = True, "[차단된 내용]"
+                    blocked, content = True, BLOCKED
                 if content != message.content:
                     changed.append(message.model_copy(update={"content": content}))
             if blocked:
@@ -194,13 +223,33 @@ def guard_middleware(
             if not isinstance(message, AIMessage):
                 return message
             try:
-                content = _guard_content(message.content, outgoing)
+                result, pieces = outgoing.check_parts(_reply_texts(message))
+                if result.blocked:
+                    raise BlockedError(result, "output")
+                text = "".join(pieces)
                 calls = [{**c, "args": _guard_arguments(c["args"], outgoing)} for c in message.tool_calls]
             except BlockedError:
-                return AIMessage(refusal, id=message.id)
-            if content == message.content and calls == message.tool_calls:
+                text, calls = refusal, []
+            # Always a new message made of checked parts only. Provider fields,
+            # malformed calls and reasoning can repeat what was just masked.
+            return AIMessage(
+                text, id=message.id, name=message.name, tool_calls=calls, usage_metadata=message.usage_metadata
+            )
+
+        def wrap_tool_call(self, request: Any, handler: Any) -> Any:
+            return self._check_tool_result(handler(request))
+
+        async def awrap_tool_call(self, request: Any, handler: Any) -> Any:
+            return self._check_tool_result(await handler(request))
+
+        def _check_tool_result(self, message: Any) -> Any:
+            # A Command is applied to the state as it is; before_model sees it.
+            if not isinstance(message, ToolMessage):
                 return message
-            # Build a new message: provider fields may still hold the originals.
-            return AIMessage(content, id=message.id, tool_calls=calls, usage_metadata=message.usage_metadata)
+            try:
+                content = _guard_content(message.content, incoming)
+            except BlockedError:
+                content = BLOCKED
+            return message.model_copy(update={"content": content, "artifact": None})
 
     return KoreanGuardMiddleware()

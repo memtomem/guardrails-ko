@@ -282,3 +282,49 @@ def test_tone_reads_decomposed_text():
     text = unicodedata.normalize("NFD", "오늘은 날씨가 좋다.")
     (finding,) = Tone("polite").run(text)
     assert finding.text == text
+
+
+def test_full_redaction_beats_partial_masks():
+    for text in ("password=010-1234-5678", "ab@010-1234-5678.example.org"):
+        out = KoreanGuard.for_output(mask_style="partial").check(text).text
+        assert "5678" not in out and "010" not in out, out
+
+
+def test_value_spanning_some_of_the_pieces():
+    result, pieces = KoreanGuard([PII()]).check_parts(["010-1234", "-5678", "9개"])
+    assert pieces == ["[전화번호]", "", "9개"]
+    assert result.text == "[전화번호]9개"
+
+
+@pytest.mark.parametrize(
+    "chunks",
+    [
+        ["010 " + "\u3164" * 120, "1234 5678"],
+        ["쓰 " + "이 " * 8, "레 " + "이 " * 60, "기 같 은 " + "일반 문장입니다. " * 40],
+    ],
+)
+def test_padding_does_not_outrun_the_stream(chunks):
+    guard = KoreanGuard.for_output()
+    assert "".join(guard_stream(guard, chunks)) == guard.check("".join(chunks)).text
+
+
+def test_chained_findings_stream_in_linear_time():
+    class Pairs(Detector):
+        default_action, streamable = Action.MASK, True
+
+        def __init__(self, name, first):
+            super().__init__()
+            self.name, self.first = name, first
+
+        def detect(self, text):
+            return [Finding(self.name, "X", i, i + 2, 1.0, "") for i in range(self.first, len(text) - 1, 2)]
+
+    guard = KoreanGuard([Pairs("a", 0), Pairs("b", 1)])
+
+    def cost(n):
+        start = time.perf_counter()
+        list(guard_stream(guard, ["ab " * n]))
+        return time.perf_counter() - start
+
+    cost(500)
+    assert cost(12_000) < 9 * cost(3_000)
