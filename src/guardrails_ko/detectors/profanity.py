@@ -251,7 +251,7 @@ class Profanity(Detector):
         inner = text[start:end]
         if not re.search(r"[\s\W\d_]", inner):
             return True
-        if " " in inner and sum(map(str.isalnum, inner)) > 100:
+        if any(map(str.isspace, inner)) and sum(map(str.isalnum, inner)) > 100:
             return False  # keeps the promise made by `streamable`
         starts_token = start == 0 or not text[start - 1].isalnum()
         ends_token = end == len(text) or not text[end].isalnum()

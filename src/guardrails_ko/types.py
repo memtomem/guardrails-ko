@@ -127,12 +127,14 @@ class BlockedError(Exception):
         super().__init__(f"{stage} blocked by guardrails-ko: {types}")
 
 
-def merge_overlaps(findings: Iterable[Finding]) -> list[Finding]:
+def merge_overlaps(findings: Iterable[Finding], *, readings: bool = False) -> list[Finding]:
     """Fuse overlapping findings of one detector into one each.
 
     The best-scoring member supplies the label, but the span is the union and
     the action the strictest: a weaker match must not shrink what is hidden,
-    nor may a lenient one switch off a strict one.
+    nor may a lenient one switch off a strict one. With ``readings`` the findings
+    come from reading one text in several ways, and any disagreement about the
+    span rules out a partial mask.
     """
     merged: list[Finding] = []
     for f in sorted(findings, key=lambda f: (f.start, -f.end)):
@@ -144,7 +146,7 @@ def merge_overlaps(findings: Iterable[Finding]) -> list[Finding]:
                 start=a.start,
                 end=max(a.end, f.end),
                 action=max(a.action, f.action),
-                fused=a.fused or f.fused or a.type != f.type,
+                fused=a.fused or f.fused or a.type != f.type or (readings and (a.start, a.end) != (f.start, f.end)),
             )
         else:
             merged.append(f)

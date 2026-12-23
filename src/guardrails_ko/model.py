@@ -56,10 +56,14 @@ class LinearModel:
             start += self.stride
 
 
+def canonical(skeleton: str) -> str:
+    """What the model sees: which digit it is never matters, only that there is one."""
+    return _DIGIT.sub("0", skeleton)
+
+
 def features(skeleton: str, orders: tuple[int, ...], n_buckets: int) -> set[int]:
     """Hashed n-grams. ``utf-16-le`` keeps every character two bytes wide."""
-    # Which digit it is never matters, only that there is one.
-    data = _DIGIT.sub("0", skeleton).encode("utf-16-le", "replace")
+    data = canonical(skeleton).encode("utf-16-le", "replace")
     size = len(data)
     return {crc32(data[i : i + 2 * n]) % n_buckets for n in orders for i in range(0, size - 2 * n + 2, 2)}
 

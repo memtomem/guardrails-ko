@@ -219,3 +219,64 @@ def test_unknown_blocks_are_searched():
     blocks = [{"type": "input_text", "text": PHONE}, {"type": "custom", "data": {"note": [PHONE]}}]
     seen = agent(AIMessage("네")).invoke({"messages": [HumanMessage(blocks)]})["messages"][0].content
     assert "9999" not in str(seen)
+
+
+def dump(messages):
+    return str([m.model_dump() for m in messages])
+
+
+def test_tool_messages_keep_nothing_unchecked():
+    from langchain_core.tools import tool
+
+    @tool
+    def lookup() -> ToolMessage:
+        """Look up."""
+        return ToolMessage(
+            [{"type": "text", "text": PHONE, "annotations": [{"title": PHONE}]}],
+            tool_call_id="1", name="lookup", artifact=PHONE, additional_kwargs={"raw": PHONE}, response_metadata={"a": PHONE},
+        )  # fmt: skip
+
+    call = AIMessage("", tool_calls=[{"name": "lookup", "args": {}, "id": "1"}])
+    question = {"messages": [HumanMessage("찾아줘")]}
+    done = agent(call, AIMessage("네"), tools=[lookup]).invoke(question)["messages"]
+    assert "9999" not in dump(done) and "[전화번호]" in dump(done)
+    done = asyncio.run(agent(call, AIMessage("네"), tools=[lookup]).ainvoke(question))["messages"]
+    assert "9999" not in dump(done)
+
+
+def test_unsafe_argument_keys_stop_the_call():
+    received = []
+
+    def save(contacts: dict[str, str]) -> str:
+        """Save."""
+        received.append(contacts)
+        return "ok"
+
+    call = AIMessage("", tool_calls=[{"name": "save", "args": {"contacts": {PHONE: "홍"}}, "id": "1"}])
+    done = agent(call, tools=[save]).invoke({"messages": [HumanMessage("저장")]})["messages"]
+    assert received == [] and done[-1].content == "거절" and "9999" not in dump(done)
+
+
+def test_supplied_history_is_checked():
+    history = [
+        HumanMessage(PHONE, additional_kwargs={"raw": PHONE}),
+        AIMessage(PHONE, tool_calls=[{"name": "t", "args": {"x": PHONE}, "id": PHONE}]),
+        ToolMessage(PHONE, tool_call_id=PHONE),
+        AIMessage("네"),
+        HumanMessage("다시 확인해줘"),
+    ]
+    done = agent(AIMessage("확인했습니다")).invoke({"messages": history})["messages"]
+    assert "9999" not in dump(done)
+    assert done[1].tool_calls[0]["id"] == done[2].tool_call_id
+    assert [m.type for m in done] == ["human", "ai", "tool", "ai", "human", "ai"]
+
+
+def test_identifiers_of_a_reply_are_checked():
+    done = agent(AIMessage("네", name=PHONE, id=PHONE)).invoke({"messages": [HumanMessage("안녕")]})["messages"]
+    assert "9999" not in dump(done)
+
+
+def test_clean_conversations_are_left_alone():
+    middleware = guard_middleware()
+    messages = [HumanMessage("안녕", id="a"), AIMessage("네", id="b"), HumanMessage("고마워", id="c")]
+    assert middleware.before_model({"messages": messages}, None) is None

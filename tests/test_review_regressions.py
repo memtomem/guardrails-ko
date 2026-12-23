@@ -328,3 +328,37 @@ def test_chained_findings_stream_in_linear_time():
 
     cost(500)
     assert cost(12_000) < 9 * cost(3_000)
+
+
+def test_empty_pieces_do_not_hide_a_value():
+    assert KoreanGuard([PII()]).check_parts(["010-1234", "", "", "-5678", "9개"])[1] == [
+        "[전화번호]",
+        "",
+        "",
+        "",
+        "9개",
+    ]
+
+
+def test_two_readings_of_one_address_show_nothing():
+    assert KoreanGuard([PII(mask_style="partial")]).check_parts(["a", "bc@example.org"])[0].text == "*" * 15
+
+
+def test_threshold_keeps_its_promise():
+    np = pytest.importorskip("numpy")
+    from training.data import pick_threshold
+
+    rng = np.random.default_rng(0)
+    for n in (50, 694, 5000):
+        benign, everyday = rng.random(n), rng.random(n) * 0.9
+        t = pick_threshold(benign, everyday)
+        assert (benign >= t).mean() <= 0.02 and (everyday >= t).mean() <= 0.002
+    assert pick_threshold(np.array([0.9991]), np.zeros(10)) == 1.0
+    with pytest.raises(ValueError, match="no threshold"):
+        pick_threshold(np.ones(10), np.zeros(10))
+
+
+def test_newlines_do_not_stretch_a_match_past_the_reach():
+    chunks = ["ㅆ\n" + "".join(c * 18 for c in "ㅡㄹㅔㄱㅣㄱㅏㅌㅇㅡ"), "ㄴ"]
+    guard = KoreanGuard.for_output()
+    assert "".join(guard_stream(guard, chunks)) == guard.check("".join(chunks)).text

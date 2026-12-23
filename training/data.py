@@ -8,6 +8,7 @@ import random
 import numpy as np
 
 from benchmarks import datasets
+from guardrails_ko.model import canonical
 from guardrails_ko.text import skeleton
 from training.seeds import build
 
@@ -15,14 +16,16 @@ Rows = list[tuple[str, int]]
 
 
 def _key(text: str) -> str:
-    return skeleton(text).text
+    """Texts with equal keys are the same example to the linear model."""
+    return canonical(skeleton(text).text)
 
 
 def split(languages: tuple[str, ...] = ("ko", "en")) -> tuple[Rows, Rows, list[str], list[str]]:
     """Training rows, development rows, everyday Korean and record-like text.
 
     Development rows are always Korean and English; the last three are held
-    out. Texts that read the same are used once, on one side only.
+    out. Texts that read the same are drawn once and stay
+    on one side; hand-written templates may repeat, which weights them.
     """
     rng = random.Random(0)
     # The evaluation comments are read only to keep them out of training.
@@ -59,8 +62,14 @@ def split(languages: tuple[str, ...] = ("ko", "en")) -> tuple[Rows, Rows, list[s
 
 
 def pick_threshold(benign_prompts: np.ndarray, everyday: np.ndarray) -> float:
-    limit = float(max(np.quantile(benign_prompts, 0.98), np.quantile(everyday, 0.998)))
-    threshold = math.ceil(limit * 1000 + 1) / 1000
-    if not threshold <= 1:
-        raise ValueError(f"no threshold meets the false-positive limits (benign scores reach {limit:.4f})")
+    """Lowest threshold, to three decimals, that flags at most 2% and 0.2%."""
+
+    def limit(scores: np.ndarray, rate: float) -> float:
+        # The highest score that has to stay below the threshold.
+        return float(np.sort(scores)[::-1][int(rate * len(scores))])
+
+    highest = max(limit(benign_prompts, 0.02), limit(everyday, 0.002))
+    threshold = (math.floor(highest * 1000) + 1) / 1000
+    if threshold > 1:
+        raise ValueError(f"no threshold meets the false-positive limits (benign scores reach {highest:.4f})")
     return threshold

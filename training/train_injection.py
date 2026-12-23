@@ -4,7 +4,7 @@
 
 Only training splits are read here. The threshold flags at most 2% of
 benign development prompts and 0.2% of held-out everyday Korean; evaluation
-sets are never consulted.
+sets are read only to drop texts that also occur in training.
 """
 
 from __future__ import annotations

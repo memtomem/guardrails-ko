@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0
+## 1.0.0 (unreleased)
 
 A rewrite. The 0.3 code could not be used as published: validators failed to
 construct with current Kiwi releases, the command line failed on import, and the
@@ -19,7 +19,7 @@ HTTP server answered with mock results.
 ### Added
 
 - Streaming, reversible masking, credential detection, script-leak detection, an
-  injection model, LangChain agent middleware, a trainable transformer detector and a Kanana
+  injection model, LangChain agent middleware (experimental), a trainable transformer detector and a Kanana
   Safeguard adapter.
 
 ### Removed

@@ -131,15 +131,16 @@ class KoreanGuard:
             starts.append(starts[-1] + len(part))
         # A value may span a few pieces and be spoiled by the next one, as in
         # "010-1234", "-5678", "9개", so short runs of pieces are read as well.
+        solid = [i for i, part in enumerate(parts) if part]  # empty pieces separate nothing
         for width in (1, 2, 3):
-            for i in range(len(parts) - width + 1):
-                if width == len(parts):
-                    continue  # the whole text, already searched
-                begin = starts[i]
-                for f in self.find(text[begin : starts[i + width]]):
+            if width >= len(solid):
+                break  # the whole text, already searched
+            for first, last in zip(solid, solid[width - 1 :], strict=False):
+                begin = starts[first]
+                for f in self.find(text[begin : starts[last + 1]]):
                     moved = replace(f, start=f.start + begin, end=f.end + begin)
                     by_detector.setdefault(f.detector, []).append(moved)
-        fused = [f for group in by_detector.values() for f in merge_overlaps(group)]
+        fused = [f for group in by_detector.values() for f in merge_overlaps(group, readings=True)]
         return sorted((replace(f, text=text[f.start : f.end]) for f in fused), key=lambda f: (f.start, f.end))
 
     __call__ = check
