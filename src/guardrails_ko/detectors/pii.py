@@ -40,8 +40,9 @@ DEFAULT_TYPES = frozenset(LABELS) - {"BUSINESS_NUMBER"}
 
 _CONTEXT_CHARS = 24
 _OTHER_NUMBER = re.compile(
-    r"(?:주문|송장|운송장|접수|예약|상품|관리|문의|승인|거래|일련|결제|고객|회원|사건|인증|티켓) ?번호(?:는|은|가)?\W{0,3}$"
+    r"(?:주문|송장|운송장|접수|예약|거래|일련|승인|인증|사건|티켓) ?번호(?:는|은|가|를)?\W{0,3}$"
 )
+_OWN_NUMBER = re.compile(r"계좌|통장|전화|연락")
 
 
 # --- validators -------------------------------------------------------------
@@ -189,10 +190,11 @@ _NAME_LABEL = (
     r"대표자|원고|피고|피고인|피의자|피해자|참고인|증인|고소인|피고소인|청구인|피청구인|민원인|망인)"
 )
 # "담당자 승인", "담당자 배정": without a separator, accept only a full name.
-_BARE_LABEL_OK = re.compile(r"원고|피고|피고인|피의자|피해자|참고인|증인|고소인|피고소인|청구인|피청구인|망인|환자")
+_LEGAL_LABEL = re.compile(r"원고|피고|피고인|피의자|피해자|참고인|증인|고소인|피고소인|청구인|피청구인|망인|환자")
 # Words that open with a surname syllable but are never names.
 _NOT_NAMES = frozenset(
     (
+        "기존 단골 소중 주요 우수 연결 부재 김치 김밥 박물 박스 박수 최고 최대 최초 최선 최소 최신 최저 최적 "
         "부모 선배 조상 신부 천사 지인 유전자 배정 명단 승인 지정 선정 정기 정밀 표본 전수 "
         "고객 고객님 이름 이것 이거 이번 이후 이전 이상 이하 이용 이메일 주소 주문 주민 전화 전체 전부 전달 정보 정말 정도 정상 조회 조건 조사 신청 신규 신분 서류 서비스 서버 "
         "성명 성함 성별 문의 문서 문제 방문 방법 배송 배달 변경 변호사 안내 안녕 안전 오늘 오류 오전 오후 우리 우선 원고 원래 유효 유지 인증 인사 임시 장소 장애 지금 지역 지원 "
@@ -217,8 +219,13 @@ _UNIT = (
     r"(?:,? ?\(?[가-힣A-Za-z0-9]{1,12}(?:아파트|빌라|빌딩|오피스텔|타워|맨션|하이츠|자이|푸르지오|래미안|힐스테이트)\)?)?"
     r"(?:,? ?[0-9A-Za-z가-나]{1,4}동)?(?:,? ?(?:지하 ?)?[0-9]{1,3}층)?(?:,? ?[0-9A-Za-z]{1,5}호)?"
 )
-# "지하철로 30분", "기준으로 3일", "인구가 50만": a count, not a building number.
-_COUNTED = r"(?! ?(?:만|천|억|조|원|명|분|초|시간|시(?![가-힣])|시[에부까]|일(?!대|원|부)|개|년|월|주(?!변)|회|번(?!지|길)|킬로|미터|km|m(?![a-z])|kg|%|퍼센트|살|세|건|배|위|대(?!로|지)))"
+# "지하철로 30분", "기준으로 3일", "인구가 50만": a count, not a building number. The
+# unit must end there or take a particle, so "123 대우아파트" stays an address.
+_COUNTED = (
+    r"(?![~∼][0-9]|,[0-9]{3}(?![0-9동호층])"
+    r"| ?(?:만|천|억|조|원|명|분|초|시간|시|일|개|개월|년|월|주|회|번|킬로|미터|km|m|kg|%|퍼센트|살|세|건|배|위|대)"
+    r"(?:$|[^가-힣A-Za-z0-9]|(?:이|가|을|를|은|는|의|씩|쯤|간|에|입니다|이에요|예요|정도|이상|이하|동안|까지|부터|마다)(?![가-힣]{3})))"
+)
 _NUMBER = r"(?:지하 ?|산 ?)?[0-9]{1,4}(?:-[0-9]{1,4})?(?:번지)?(?![0-9])" + _COUNTED
 
 RULES: tuple[Rule, ...] = (
@@ -383,19 +390,19 @@ RULES: tuple[Rule, ...] = (
     Rule(
         "NAME",
         re.compile(
-            rf"(?<![가-힣])(?P<v>{_NAME}) ?(?:씨|님|고객님|선생님|교수님?|박사님?|과장님?|부장님?|차장님?|대리님?|팀장님?|이사님?|사장님?|"
-            r"대표님?|주임님?|변호사|판사|검사님|기자|의원)(?![가-힣]{2}(?<!에게)(?<!께서)(?<!한테)(?<!이랑)(?<!이고)(?<!입니))"
+            rf"(?<![가-힣])(?P<v>{_NAME}) ?(?P<t>씨|고객님|선생님|교수님?|박사님?|과장님?|부장님?|차장님?|대리님?|팀장님?|이사님?|사장님?|"
+            r"대표님?|주임님?|변호사|판사|검사님|기자|의원|환자|양(?=[이은의가,]|에게|$)|군(?=[이은의가,]|에게|$)|님)"
+            r"(?![가-힣]{2}(?<!에게)(?<!께서)(?<!한테)(?<!이랑)(?<!이고)(?<!입니)(?<!의 ))"
         ),
-        # Two syllables before a title are mostly ordinary words: 부모님, 기술 이사.
-        lambda m, ctx: 0.75 if len(m.group("v")) >= 3 else 0.0,
+        lambda m, ctx: 0.75 if len(m.group("v")) >= 3 else 0.55,
         name="name-title",
     ),
     Rule(
         "NAME",
         re.compile(
-            # "저는 간호사입니다" has the same shape as a name, so 저는 needs "...이라고 합니다".
+            # "저는 간호사입니다" has the same shape as a name, see _is_name.
             rf"(?:(?:제|내) 이름은 (?P<v>{_NAME})(?=입니다|이에요|예요|이라고|라고|이야|야|이고|인데)"
-            rf"|(?:저는|나는) (?P<w>{_NAME})(?=(?:이라고|라고) (?:합니다|해요|해|하는)))"
+            rf"|(?:저는|나는) (?P<w>{_NAME})(?=입니다|이에요|예요|이라고|라고))"
         ),
         _fixed(0.9),
         name="name-self",
@@ -403,9 +410,44 @@ RULES: tuple[Rule, ...] = (
 )  # fmt: skip
 
 
-def _is_name(value: str) -> bool:
-    # 간호사, 유학생, 관리관: occupations end in syllables that names do not.
-    return value not in _NOT_NAMES and value[:2] not in _NOT_NAMES and value[-1] not in "객사생장관"
+_PARTICLE_END = "이가을를은는의로에와과도"
+
+
+def _is_name(rule: str, value: str, m: re.Match[str]) -> bool:
+    """Whether a candidate next to a cue is a name rather than a common word.
+
+    How much doubt is allowed depends on the cue: "담당자: 배정우" is a name, and
+    "담당자 배정이" is not.
+    """
+    if value in _NOT_NAMES:
+        return False
+    common = value[:2] in _NOT_NAMES
+    if rule == "name-labelled":
+        label = m.group()[: m.start("v") - m.start()]
+        if re.search(r"[:=|\]\n]|[은는이가]\s*$", label) or _LEGAL_LABEL.match(label):
+            # A word plus an ending, as in "담당자: 확인중", is still not a name.
+            return not (common and value[2:] in ("중", "함", "됨", "후", "전", "자", *_PARTICLE_END))
+        return len(value) >= 3 and not common and value[-1] not in _PARTICLE_END
+    if rule == "name-self":
+        if m.group("v"):
+            return True
+        # "저는 간호사입니다" looks the same. 김, 박 and 최 rarely begin other words;
+        # for the rest, endings of occupations and groups rule a name out.
+        return (
+            len(value) >= 3
+            and not common
+            and (value[0] in "김박최" or value[-1] not in "객사생장관원인자직급형남녀일도시역반부")
+        )
+    title = m.group("t")
+    if common:
+        return False
+    if len(value) < 3:
+        return title == "고객님" or (title == "씨" and " " in m.group())
+    if title == "환자":
+        return value[-1] not in "압암증염병과상기의"
+    if title in ("양", "군"):
+        return value[-1] not in "한은는운던의"
+    return title in ("씨", "고객님") or value[-1] not in "객사생장관"
 
 
 # --- masking ----------------------------------------------------------------
@@ -497,19 +539,15 @@ class PII(Detector):
                 if rule.type == "NAME":
                     group = "v" if m.group("v") else "w"
                 start, end = m.span(group)
-                if rule.type == "NAME" and not _is_name(m.group(group)):
+                if rule.type == "NAME" and not _is_name(rule.name, m.group(group), m):
                     continue
-                if rule.name == "name-labelled" and end - start < 3:
-                    label = view.text[m.start() : start]
-                    if not re.search(r"[:=|\]\n]|[은는이가]\s*$", label) and not _BARE_LABEL_OK.match(label):
-                        continue
                 ctx = bool(rule.context and rule.context.search(view.text, max(0, start - _CONTEXT_CHARS), start))
-                if rule.name in ("account", "landline-compact") and _OTHER_NUMBER.search(
-                    view.text, max(0, start - 14), start
-                ):
-                    continue  # "주문번호 2025..." says what the number is
+                if rule.name in ("account", "landline-compact"):
+                    before = view.text[max(0, start - _CONTEXT_CHARS) : start]
+                    if _OTHER_NUMBER.search(before) and not _OWN_NUMBER.search(before):
+                        continue  # "주문번호 2025..." says what the number is
                 score = rule.score(m, ctx)
-                if score < self.min_score:
+                if score <= 0 or score < self.min_score:
                     continue
                 o_start, o_end = view.span(start, end)
                 found.append(

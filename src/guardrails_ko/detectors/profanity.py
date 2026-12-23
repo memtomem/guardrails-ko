@@ -67,7 +67,7 @@ _FAMILIES = re.compile(
     r"|(?<![가-힣])[가-힣]{0,6}(?:뇬|년놈)(?:들|아|이|은)?(?![가-힣])"
     r"|(?:ㅈ|좃|(?<![가-힣])족)(?:같(?:은|이|네|다|아)|망|까)|(?<![가-힣])(?:디져라|뒈지|기레기|개돼지|엠창|옘창|얨창|시바(?![견스])(?:ㄹ|알)?(?![가-힣])|졸라(?![매맸]))|[ㅇ이]ㅈㄹ|시ㄷ발"
     # "꺼져" is also what lights do, and "닥쳐" what misfortune does.
-    r"|(?:^|[.!?,~ㅋ\n]\s?|(?<![가-힣])(?:야|너|넌|니|좀|당장|그만|얼른|빨리|제발|입|그냥) )(?P<off>꺼져라?|닥쳐라?)(?![가-힣]|\s?(?:있|버|가))",
+    r"|(?:^|[.!?,~ㅋ\n]\s?|(?<![가-힣])(?:야|너|넌|니|좀|당장|그만|얼른|빨리|제발|입|아가리|주둥이) ?)(?P<off>꺼져라?|닥쳐라?)(?![가-힣]|\s?(?:있|버|가))",
     re.M,
 )
 # "시키", "새기", "색기", "섹기" are also verb stems and nouns.
@@ -177,6 +177,8 @@ class Profanity(Detector):
         actions: Mapping[str, Action | str] | None = None,
     ) -> None:
         super().__init__(action=action, actions=actions)
+        if not isinstance(hate, bool):
+            raise ValueError("hate must be true or false")
         if min_severity not in SEVERITY_SCORE:
             raise ValueError("min_severity must be 'mild', 'moderate' or 'severe'")
         self._floor = SEVERITY_SCORE[min_severity]
@@ -236,7 +238,8 @@ class Profanity(Detector):
                 add("PROFANITY", severity, m.start(), m.end(), run)
         for m in _FAMILIES.finditer(text):
             if not (m.group("pup") and _innocent_pup(text, m)):
-                add("PROFANITY", "moderate", *m.span("off" if m.group("off") else 0), "family")
+                severity = "severe" if (m.group("off") or "").endswith("라") else "moderate"
+                add("PROFANITY", severity, *m.span("off" if m.group("off") else 0), "family")
         for m in _SYMBOL_TERMS.finditer(text):
             add("PROFANITY", "severe", m.start(), m.end(), "symbol")
         for m in re.finditer(r"(?<![A-Za-z])[A-Za-z]{5,24}(?![A-Za-z])", text):

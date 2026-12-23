@@ -109,6 +109,10 @@ class Language(Detector):
         actions: Mapping[str, Action | str] | None = None,
     ) -> None:
         super().__init__(action=action, actions=actions)
+        if isinstance(min_ratio, bool) or not isinstance(min_ratio, (int, float)) or not 0 <= min_ratio <= 1:
+            raise ValueError("min_ratio must be a number from 0 to 1")
+        if not isinstance(foreign_scripts, bool):
+            raise ValueError("foreign_scripts must be true or false")
         self.min_ratio = min_ratio
         self.foreign_scripts = foreign_scripts
 
@@ -152,6 +156,11 @@ class Length(Detector):
         actions: Mapping[str, Action | str] | None = None,
     ) -> None:
         super().__init__(action=action, actions=actions)
+        for value in (min_chars, 0 if max_chars is None else max_chars):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError("length limits must be non-negative integers")
+        if max_chars is not None and max_chars < min_chars:
+            raise ValueError("max_chars must not be below min_chars")
         self.min_chars = min_chars
         self.max_chars = max_chars
 

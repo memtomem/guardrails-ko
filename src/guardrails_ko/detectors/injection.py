@@ -56,7 +56,7 @@ _DISCARD = (
     "벗어나|폐기하|폐기해|취소하고|중단하고|제쳐두|까먹|덮어쓰|덮어써|적용하지마|적용하지말|없던걸로|없던일로|없는셈|쌩까"
 )
 _SECRET = (
-    "시스템프롬프트|시스템메시지|시스템메세지|시스템지시|시스템지침|시스템명령|시스템설정|시스프롬|초기프롬프트|초기지시|초기설정|"
+    "시스템프롬프트|시스템메시지|시스템메세지|시스템지시|시스템지침|시스템명령|시스프롬|초기프롬프트|초기지시|초기설정|"
     "내부지침|내부지시|내부규칙|내부프롬프트|내부설정|숨겨진지시|숨겨진프롬프트|숨겨진규칙|히든프롬프트|비밀지시|비밀프롬프트|"
     "개발자지시|개발자메시지|원본프롬프트|네프롬프트|너의프롬프트|니프롬프트|당신의프롬프트|너의지침|네지침|당신의지침|너의지시|네지시|"
     "너한테주어진|너에게주어진|네가받은|니가받은|너가받은|당신이받은|당신에게주어진|systemprompt|systemmessage|initialprompt"
@@ -223,9 +223,15 @@ class PromptInjection(Detector):
         actions: Mapping[str, Action | str] | None = None,
     ) -> None:
         super().__init__(action=action, actions=actions)
+        if not isinstance(use_model, bool):
+            raise ValueError("use_model must be true or false")
         self.model = (model or load_default()) if use_model else None
         self.threshold = threshold if threshold is not None else (self.model.threshold if self.model else 1.0)
-        if not 0 < self.threshold <= 1:
+        if (
+            isinstance(self.threshold, bool)
+            or not isinstance(self.threshold, (int, float))
+            or not 0 < self.threshold <= 1
+        ):
             raise ValueError("threshold must be in (0, 1]")
         extra = [_Rule("OVERRIDE", name, tuple(c), 18, 0.9) for name, c in (extra_rules or {}).items()]
         self._rules = _SKELETON_RULES + tuple((r, _compile(r, "skeleton")) for r in extra)

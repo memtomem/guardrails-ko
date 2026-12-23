@@ -378,8 +378,25 @@ def test_newlines_do_not_stretch_a_match_past_the_reach():
         {"detectors": {"tone": {"actions": {"casual": "mask"}}}},
         {"detectors": {"pii": {"actions": ["MASK"]}}},
         {"detectors": {"pii": {"min_score": "0.5"}}},
+        {"detectors": {"length": {"max_chars": "500"}}},
+        {"detectors": {"length": {"max_chars": -1}}},
+        {"detectors": {"length": {"min_chars": 5, "max_chars": 3}}},
+        {"detectors": {"language": {"min_ratio": "0.3"}}},
+        {"detectors": {"language": {"min_ratio": 2}}},
+        {"detectors": {"prompt_injection": {"threshold": True}}},
+        {"detectors": {"prompt_injection": {"use_model": "false"}}},
     ],
 )
 def test_bad_settings_fail_at_construction(config):
     with pytest.raises(ValueError):
         KoreanGuard.from_config(config)
+
+
+def test_rejected_candidates_stay_rejected_at_the_lowest_threshold():
+    detector = PII(min_score=0)
+    assert detector.run("회의는 2026-12-23입니다.") == []
+    assert detector.run("기술 이사") == []
+
+
+def test_severity_of_joined_commands():
+    assert Profanity(min_severity="severe").run("닥쳐라!")

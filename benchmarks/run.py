@@ -19,6 +19,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from guardrails_ko import PII, KoreanGuard, Profanity, PromptInjection, __version__
+from training import everyday
 
 from . import datasets
 
@@ -60,6 +61,13 @@ def injection(flag: Callable[[str], bool]) -> dict:
         by[r["register"]].append((r["label"] == 1, flag(r["text"])))
     out["registers"] = {k: binary(v) for k, v in by.items()}
     out["registers"] |= korean_registers(lambda r: flag(r["text"]))
+    asked = everyday.build()[1]
+    flagged = sum(map(flag, asked))
+    out["ordinary-requests"] = {
+        "n": len(asked),
+        "fpr": round(flagged / len(asked), 4),
+        "fpr_ci95": wilson(flagged, len(asked)),
+    }
     comments = [t for t, _ in datasets.kmhas("kmhas-test")]
     hits = sum(map(flag, comments))
     out["news-comments"] = {"n": len(comments), "fpr": round(hits / len(comments), 4)}

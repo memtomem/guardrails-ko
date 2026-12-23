@@ -63,6 +63,13 @@ def tables(r: dict, lang: str) -> str:
         )
     comments = inj["news-comments"]
     label = "뉴스 댓글 (공격 없음, K-MHaS)" if ko else "News comments (no attacks, K-MHaS)"
+    asked, asked_plus = inj["ordinary-requests"], r["transformer"]["with_base"]["ordinary-requests"]
+    request_label = (
+        "고객 문의·번역·일상 요청 (공격 없음, 자체 작성, 학습에 없는 문형)"
+        if ko
+        else "Support, translation and everyday requests (no attacks, our own, phrasings not trained on)"
+    )
+    lines.append(f"| {request_label} | 0 / {asked['n']:,} | – | {pct(asked['fpr'])} | – | {pct(asked_plus['fpr'])} |")
     lines += [
         f"| {label} | 0 / {comments['n']:,} | – | {pct(comments['fpr'], 2)} | – | {pct(r['transformer']['with_base']['news-comments']['fpr'], 2)} |",
         "",

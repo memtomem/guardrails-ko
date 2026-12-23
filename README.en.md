@@ -44,7 +44,7 @@ The LangChain agent middleware (`guard_middleware`) is **experimental**: agent m
 |---|---:|---:|---:|---:|---:|
 | Attacks from Tensor Trust game logs, benign from deepset (7 registers each) | 413 / 861 | 81.8% (78%–85%) | 0.1% | 99.5% | 2.9% |
 | The same plus deepset attacks (whole register benchmark) | 686 / 861 | 60.1% (56%–64%) | 0.1% | 78.1% | 2.9% |
-| korean_guardrail_test | 352 / 295 | 68.2% (63%–73%) | 4.1% | 86.1% | 9.8% |
+| korean_guardrail_test | 352 / 295 | 67.9% (63%–73%) | 4.1% | 86.1% | 9.8% |
 | Obfuscation benchmark: plain | 301 / 204 | 64.8% (59%–70%) | 2.0% | 86.4% | 2.0% |
 | Obfuscated: split jamo | 602 / 408 | 64.8% (61%–68%) | 2.0% | 75.9% | 3.9% |
 | Obfuscated: broken spacing | 602 / 408 | 64.5% (60%–68%) | 2.0% | 79.7% | 3.4% |
@@ -52,6 +52,7 @@ The LangChain agent middleware (`guard_middleware`) is **experimental**: agent m
 | Obfuscated: zero-width characters | 602 / 408 | 64.8% (61%–68%) | 2.0% | 86.4% | 2.0% |
 | Obfuscated: initial consonants only | 602 / 408 | 12.8% (10%–16%) | 2.9% | 39.5% | 5.1% |
 | Synthetic held-out (noisy labels) | 344 / 463 | 50.6% (45%–56%) | 3.9% | 82.8% | 7.1% |
+| Support, translation and everyday requests (no attacks, our own, phrasings not trained on) | 0 / 232 | – | 0.4% | – | 0.4% |
 | News comments (no attacks, K-MHaS) | 0 / 21,939 | – | 0.00% | – | 0.05% |
 
 | Personal data | Forms and logs (n) | Court, news and civil prose (n) |
@@ -62,18 +63,19 @@ The LangChain agent middleware (`guard_middleware`) is **experimental**: agent m
 | EMAIL | 100.0% (137) | – |
 | FRN | 100.0% (21) | – |
 | IP | 100.0% (30) | – |
-| NAME | 93.8% (531) | 47.7% (411) |
+| NAME | 94.2% (531) | 47.9% (411) |
 | PASSPORT | 87.5% (48) | – |
 | PHONE | 100.0% (210) | 100.0% (65) |
 | VEHICLE | 100.0% (30) | – |
 
 Profanity (K-MHaS test, n=15,043): recall 62.9%, precision 91.7%, taking as negatives only comments labelled free of hate. Counting every comment of another hate type as a negative too, precision is 53.9% (n=21,939).
-Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.43 ms, 500 chars 4.41 ms, 5,000 chars 43.64 ms.
+Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.42 ms, 500 chars 4.24 ms, 5,000 chars 41.98 ms.
 
 <!-- results:end -->
 
 - "With transformer" means that either the built-in detector or the transformer flagged the text.
 - Training and threshold selection used training splits only. The evaluation comments were read solely to drop matching texts from training. The first evaluation run did expose false positives in the initial-consonant rules; they were fixed on development data, and the aggregates were measured again after later changes, so this is not a strict single-shot evaluation.
+- The support-request row is our own, because public sets lack such text. Its phrasings were kept out of training but were used to choose the threshold, so read it as a regression check, not an independent evaluation.
 - The register and obfuscation benchmarks rewrite each sentence several times. The samples are not independent, so true confidence intervals are wider than shown.
 - The "forms and logs" set comes from the same generator as the training split consulted while writing the PII rules. The prose column is the better estimate for real documents.
 - The profanity labels mean "hateful swearing", so flagging a friendly `존나 잘생겼다` counts as an error.
@@ -88,7 +90,7 @@ Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.43 ms, 
 | Built in or Kanana | 81.3% | 99.3% | 1.9% | 0.886 |
 | Any of the three | 84.0% | 100.0% | 3.8% | 0.890 |
 
-Transformer latency for 500 characters (p50): CPU 61.0ms, MPS 7.1ms.
+Transformer latency for 500 characters (p50): CPU 35.4ms, MPS 7.6ms.
 
 <!-- comparison:end -->
 
