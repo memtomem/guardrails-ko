@@ -1,0 +1,68 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "guardrails-ko"
+dynamic = ["version"]
+description = "Guardrails for Korean LLM applications: PII masking, prompt-injection and profanity detection that survive Hangul obfuscation"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+keywords = ["korean", "guardrails", "llm", "pii", "prompt-injection", "ai-safety", "한국어"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Natural Language :: Korean",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Text Processing :: Linguistic",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+server = ["fastapi>=0.110", "uvicorn>=0.29"]
+langchain = ["langchain>=1.0"]
+hf = ["torch>=2.2", "transformers>=4.45"]
+dev = [
+    "pytest>=8", "pytest-cov>=5", "hypothesis>=6.100", "ruff>=0.6", "mypy>=1.11",
+    "httpx>=0.27", "fastapi>=0.110", "uvicorn>=0.29", "langchain>=1.0",
+]
+train = ["numpy>=1.26", "scikit-learn>=1.4"]
+
+[project.scripts]
+guardrails-ko = "guardrails_ko.cli:main"
+
+[tool.hatch.version]
+path = "src/guardrails_ko/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/guardrails_ko"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "LICENSE", "NOTICE", "README.md", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "RUF"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003", "SIM905"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["transformers.*", "torch.*", "langchain_core.*", "uvicorn.*"]
+ignore_missing_imports = true

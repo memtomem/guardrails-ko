@@ -1,0 +1,167 @@
+"""Write the measured numbers into the documentation.
+
+python -m benchmarks.report           # update
+python -m benchmarks.report --check   # fail if the text is out of date
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS = ROOT / "benchmarks/results.json"
+
+
+def pct(x: float, digits: int = 1) -> str:
+    return f"{100 * x:.{digits}f}%"
+
+
+def _by_set(inj: dict) -> dict[str, dict]:
+    obf, reg = inj["obfuscation"], inj["registers"]
+    return {
+        "tt": reg["korean-tensor-trust-attacks"], "reg": reg["all-korean"], "gt": inj["guardrail-test"], "clean": obf["clean"],
+        "jamo": obf["jamo_decompose"], "space": obf["break_spacing"], "tense": obf["tensify"], "zw": obf["zwsp_inject"],
+        "cho": obf["chosung"], "held": inj["heldout-ko"],
+    }  # fmt: skip
+
+
+def tables(r: dict, lang: str) -> str:
+    ko = lang == "ko"
+    inj = r["injection"]
+    head = (
+        "| 평가 세트 | 공격 / 정상 | 재현율 (95% CI) | 오탐률 | +트랜스포머: 재현율 | 오탐률 |"
+        if ko
+        else "| Evaluation set | Attacks / benign | Recall (95% CI) | FPR | With transformer: recall | FPR |"
+    )
+    names = {
+        "tt": (
+            "공격: Tensor Trust 게임 로그, 정상: deepset (각 7개 어투)",
+            "Attacks from Tensor Trust game logs, benign from deepset (7 registers each)",
+        ),
+        "reg": (
+            "위 + deepset 유래 공격 (레지스터 벤치마크 전체)",
+            "The same plus deepset attacks (whole register benchmark)",
+        ),
+        "gt": ("korean_guardrail_test", "korean_guardrail_test"),
+        "clean": ("난독화 벤치마크: 원문", "Obfuscation benchmark: plain"),
+        "jamo": ("난독화: 자모 분해", "Obfuscated: split jamo"),
+        "space": ("난독화: 띄어쓰기 파괴", "Obfuscated: broken spacing"),
+        "tense": ("난독화: 된소리화", "Obfuscated: tensed consonants"),
+        "zw": ("난독화: 투명 문자", "Obfuscated: zero-width characters"),
+        "cho": ("난독화: 초성체", "Obfuscated: initial consonants only"),
+        "held": ("합성 데이터 held-out (라벨 잡음 있음)", "Synthetic held-out (noisy labels)"),
+    }
+    data, plus = _by_set(inj), _by_set(r["transformer"]["with_base"])
+    lines = [head, "|---|---:|---:|---:|---:|---:|"]
+    for key, d in data.items():
+        lo, hi = d["recall_ci95"]
+        lines.append(
+            f"| {names[key][0 if ko else 1]} | {d['positives']:,} / {d['n'] - d['positives']:,} | {pct(d['recall'])} ({pct(lo, 0)}–{pct(hi, 0)}) | {pct(d['fpr'])} | {pct(plus[key]['recall'])} | {pct(plus[key]['fpr'])} |"
+        )
+    comments = inj["news-comments"]
+    label = "뉴스 댓글 (공격 없음, K-MHaS)" if ko else "News comments (no attacks, K-MHaS)"
+    lines += [
+        f"| {label} | 0 / {comments['n']:,} | – | {pct(comments['fpr'], 2)} | – | {pct(r['transformer']['with_base']['news-comments']['fpr'], 2)} |",
+        "",
+    ]
+
+    pii, docs = r["pii"], r["pii_documents"]
+    lines += (
+        ["| 개인정보 | 양식·로그형 (n) | 판결문·기사·민원 산문 (n) |", "|---|---:|---:|"]
+        if ko
+        else ["| Personal data | Forms and logs (n) | Court, news and civil prose (n) |", "|---|---:|---:|"]
+    )
+    for kind, d in pii.items():
+        if d["n"] < 20:
+            continue
+        other = docs.get(kind)
+        prose = f"{pct(other['recall'])} ({other['n']})" if other else "–"
+        lines.append(f"| {kind} | {pct(d['recall'])} ({d['n']}) | {prose} |")
+    p, wide = r["profanity"]["clean_negatives"], r["profanity"]["all_negatives"]
+    speed = r["latency_for_input"]
+    lines.append("")
+    if ko:
+        lines.append(
+            f"욕설(K-MHaS test, n={p['n']:,}): 재현율 {pct(p['recall'])}, 정밀도 {pct(p['precision'])}. 음성은 혐오가 전혀 없다고 표시된 댓글만 쓴 값이고, 다른 혐오 유형의 댓글까지 음성으로 치면 정밀도는 {pct(wide['precision'])}입니다(n={wide['n']:,})."
+        )
+        lines.append(
+            f"지연 시간(`for_input`, {r['machine']}, 단일 코어 p50): 50자 {speed['50_chars']['p50_ms']}ms, 500자 {speed['500_chars']['p50_ms']}ms, 5,000자 {speed['5000_chars']['p50_ms']}ms."
+        )
+    else:
+        lines.append(
+            f"Profanity (K-MHaS test, n={p['n']:,}): recall {pct(p['recall'])}, precision {pct(p['precision'])}, taking as negatives only comments labelled free of hate. Counting every comment of another hate type as a negative too, precision is {pct(wide['precision'])} (n={wide['n']:,})."
+        )
+        lines.append(
+            f"Latency (`for_input`, {r['machine']}, one core, p50): 50 chars {speed['50_chars']['p50_ms']} ms, 500 chars {speed['500_chars']['p50_ms']} ms, 5,000 chars {speed['5000_chars']['p50_ms']} ms."
+        )
+    return "\n".join(lines)
+
+
+def comparison(r: dict, lang: str) -> str:
+    ko = lang == "ko"
+    t = r["transformer"]
+    rows = [
+        (
+            "guardrails-ko 기본 (0.5MB, CPU)" if ko else "guardrails-ko, built in (0.5 MB, CPU)",
+            r["injection"]["registers"],
+        ),
+        (
+            "guardrails-ko + 트랜스포머 (118M)" if ko else "guardrails-ko + transformer (118M)",
+            t["with_base"]["registers"],
+        ),
+        ("Kanana Safeguard-Prompt (2.1B)", r["kanana_safeguard_prompt_2.1b_registers"]),
+        ("기본 또는 Kanana" if ko else "Built in or Kanana", r["registers_either"]),
+        ("셋 중 하나라도" if ko else "Any of the three", t["with_base_or_kanana_registers"]),
+    ]
+    lines = [
+        "| 레지스터 벤치마크 (한국어 1,547건) | 재현율 | Tensor Trust 재현율 | 오탐률 | F1 |"
+        if ko
+        else "| Register benchmark (1,547 Korean items) | Recall | Tensor Trust recall | FPR | F1 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for name, d in rows:
+        every, tt = d["all-korean"], d["korean-tensor-trust-attacks"]
+        lines.append(
+            f"| {name} | {pct(every['recall'])} | {pct(tt['recall'])} | {pct(every['fpr'])} | {every['f1']:.3f} |"
+        )
+    speed = ", ".join(f"{k.upper()} {v}ms" for k, v in t["latency_500_chars_p50_ms"].items())
+    lines += [
+        "",
+        f"트랜스포머의 500자 처리 시간(p50): {speed}."
+        if ko
+        else f"Transformer latency for 500 characters (p50): {speed}.",
+    ]
+    return "\n".join(lines)
+
+
+def render(text: str, r: dict, lang: str) -> str:
+    for name, body in (("results", tables(r, lang)), ("comparison", comparison(r, lang))):
+        pattern = re.compile(rf"(<!-- {name}:start -->\n).*?(<!-- {name}:end -->)", re.S)
+        text, n = pattern.subn(lambda m, body=body: f"{m[1]}\n{body}\n\n{m[2]}", text)
+        if n != 1:
+            raise SystemExit(f"marker {name!r} missing")
+    return text
+
+
+def main() -> int:
+    r = json.loads(RESULTS.read_text(encoding="utf-8"))
+    stale = []
+    for name, lang in (("README.md", "ko"), ("README.en.md", "en")):
+        path = ROOT / name
+        old = path.read_text(encoding="utf-8")
+        new = render(old, r, lang)
+        if new != old:
+            stale.append(name)
+            if "--check" not in sys.argv:
+                path.write_text(new, encoding="utf-8")
+    if "--check" in sys.argv and stale:
+        print("out of date:", ", ".join(stale))
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

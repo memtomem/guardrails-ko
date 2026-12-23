@@ -1,0 +1,8 @@
+.venv
+.data
+**/__pycache__
+tests
+benchmarks
+training
+docs
+models

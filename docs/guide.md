@@ -1,0 +1,171 @@
+# 사용 안내
+
+## 결과 읽기
+
+`guard.check(text)`는 `Result`를 돌려줍니다.
+
+| 속성 | 뜻 |
+|---|---|
+| `action` | 가장 엄격한 판정. `ALLOW < WARN < MASK < BLOCK` |
+| `allowed`, `blocked` | 다음 단계로 넘겨도 되는지 |
+| `text` | 넘겨도 되는 텍스트. 가릴 부분은 가려졌고, 차단이면 빈 문자열 |
+| `findings` | 검출 목록. `start`, `end`는 항상 **원문** 기준 위치 |
+| `restore(s)` | `mask_style="token"`으로 가린 값을 되돌림 |
+
+`WARN`은 텍스트를 바꾸지 않습니다. 차단을 예외로 받고 싶으면 `check` 대신 `validate`를 쓰면 `BlockedError`가 발생합니다.
+
+`Finding.text`와 `Result.text`에는 원문이 들어 있을 수 있어서 `repr`과 `to_dict()`에서는 빠집니다. 로그에는 `to_dict()`를 쓰고, 텍스트가 꼭 필요할 때만 `to_dict(include_text=True)`를 쓰세요.
+
+## 가림 방식
+
+| `mask_style` | `010-1234-5678` | 쓰임새 |
+|---|---|---|
+| `"label"` | `[전화번호]` | 되돌릴 필요가 없을 때 |
+| `"partial"` | `010-****-5678` | 사용자가 자기 정보를 확인해야 할 때 |
+| `"token"` | `<PHONE_1>` | 모델에 보낸 뒤 원래 값으로 되돌릴 때 |
+
+`token`의 원래 값은 `Result` 객체 안에만 있습니다. 저장하거나 로그에 남기지 마세요.
+
+## 민감도 조절
+
+```python
+PromptInjection(threshold=0.65)  # 더 많이 잡고 오탐도 늘어남
+PromptInjection(use_model=False)  # 규칙만: 오탐이 가장 적고 재현율도 낮음
+PII(min_score=0.8)  # 형식이 확실한 것만
+PII(min_score=0.4)  # 문맥 단서가 없는 계좌번호까지
+```
+
+임계값은 서비스의 실제 정상 대화로 오탐률을 재면서 정하세요. 기본값은 개발 데이터의 정상 문장 중 약 2%가 걸리는 지점입니다.
+
+서비스에서 본 공격은 규칙으로 더할 수 있습니다. 개념을 순서대로 적으면 자모 분해나 띄어쓰기 변형은 자동으로 함께 잡힙니다.
+
+```python
+PromptInjection(extra_rules={"free-coupon": ("쿠폰|할인권", "무제한|공짜", "발급|지급")})
+```
+
+## 설정 파일
+
+TOML(Python 3.11 이상)이나 JSON을 씁니다. 없는 검출기나 잘못된 옵션 이름은 오류가 납니다.
+
+```toml
+on_error = "block"
+
+[detectors.prompt_injection]
+threshold = 0.8
+
+[detectors.pii]
+mask_style = "partial"
+actions = { RRN = "block", FRN = "block" }
+
+[detectors.profanity]
+min_severity = "severe"
+```
+
+```python
+guard = KoreanGuard.from_config("guard.toml")
+```
+
+## 검출기 만들기
+
+```python
+from guardrails_ko import Detector, Finding, KoreanGuard
+
+
+class Competitors(Detector):
+    name = "competitors"
+
+    def detect(self, text):
+        at = text.find("경쟁사")
+        if at >= 0:
+            yield Finding(self.name, "MENTION", at, at + 3, 1.0, "경쟁사 언급")
+
+
+guard = KoreanGuard([Competitors(action="warn")])
+```
+
+같은 종류의 검출기를 두 개 넣으려면 두 번째 인스턴스의 `name`을 바꾸세요.
+
+`detect`는 여러 스레드에서 동시에 불릴 수 있으므로 상태를 바꾸지 마세요. `mask(self, finding)`을 정의하면 가릴 때 쓸 문자열을 정할 수 있습니다.
+
+## 오류와 과부하
+
+- 검출기가 예외를 내면 `DETECTOR_ERROR`로 차단합니다. 가용성이 더 중요하면 `on_error="allow"`로 바꿀 수 있지만, 그 순간에는 보호가 없습니다.
+- `max_chars`(기본 200,000자)를 넘는 텍스트는 검사하지 않고 차단합니다. 처리 시간은 길이에 비례합니다.
+- 비동기 코드에서는 `await guard.acheck(text)`를 쓰세요.
+
+## 스트리밍
+
+`StreamGuard`는 뒤에 글자와 숫자가 120자 더 도착해서 판단이 바뀔 수 없게 된 부분만, 공백 위치에서 끊어 내보냅니다. 그만큼 첫 출력이 늦어집니다. 공백 없이 이어지는 문자열은 끝날 때까지 붙잡습니다.
+
+`PII`, `Secrets`, `Profanity`는 이렇게 나눠 검사할 수 있습니다. 텍스트 전체를 봐야 하는 검출기(`PromptInjection`, `Tone`, `Language`, `Length`, 직접 만든 검출기)가 하나라도 있으면 응답이 끝날 때까지 전부 붙잡아 둡니다. 직접 만든 검출기가 가까운 글자만 본다면 `streamable = True`로 표시할 수 있습니다.
+
+차단 판정이 나면 `BlockedError`가 발생하는데, 이미 내보낸 앞부분은 되돌릴 수 없으므로 화면에서 지우는 처리는 애플리케이션이 해야 합니다.
+
+입력을 `token`으로 가렸다면 출력 검사를 마친 뒤 `StreamRestorer(checked.vault)`로 되돌립니다. 토큰이 조각 사이에서 잘려도 처리합니다. LangChain의 `GuardedRunnable`은 이 과정을 대신 해 줍니다.
+
+## 검색 문서와 도구 결과
+
+간접 인젝션은 사용자가 아니라 메일, 웹 페이지, 검색 문서로 들어옵니다. 모델에 넣기 전에 문서마다 검사하세요.
+
+```python
+checked = [before.check(d) for d in retrieved]
+documents = [c.text for c in checked if c.allowed]  # 원문 d가 아니라 가려진 c.text를 씁니다
+```
+
+## 더 강한 인젝션 탐지
+
+기본 검출기는 낯선 표현에 약합니다. PyTorch를 쓸 수 있다면(`pip install ".[hf]"`) 더 큰 모델을 함께 돌릴 수 있습니다. 구성별 재현율과 오탐률은 [README의 비교표](../README.md#대형-모델과-비교)에 있습니다.
+
+작은 트랜스포머(118M)는 CPU에서도 500자에 수십 ms면 끝납니다. 가중치는 직접 학습해야 합니다.
+
+```bash
+pip install -e ".[hf,train]"
+python -m training.train_transformer models/injection-ko
+```
+
+```python
+from guardrails_ko.integrations.transformer import InjectionTransformer
+
+guard = KoreanGuard([*KoreanGuard.for_input().detectors, InjectionTransformer("models/injection-ko")])
+```
+
+자모 분해나 된소리화에는 기본 검출기가 더 강하므로 트랜스포머만 단독으로 쓰지 마세요.
+
+카카오의 Kanana Safeguard-Prompt(2.1B)를 붙이려면 GPU가 필요합니다.
+
+```python
+from guardrails_ko import KoreanGuard
+from guardrails_ko.integrations.kanana import KananaPromptGuard
+
+fast = KoreanGuard.for_input()
+guard = KoreanGuard([*fast.detectors, KananaPromptGuard()])  # pip install ".[hf]", GPU 권장
+```
+
+vLLM 등으로 따로 서빙한다면 `KananaPromptGuard(classify=함수)`에 텍스트를 받아 `<SAFE>` 또는 `<UNSAFE-A1>`을 돌려주는 함수를 넘기면 됩니다.
+
+## LangChain 에이전트
+
+`guard_middleware()`는 사용자 메시지와 도구 결과, 모델 응답, 도구 호출 인자를 검사합니다. 응답은 에이전트 상태에 기록되기 전에 검사하므로 `"values"`와 `"updates"` 스트림에는 검사를 마친 메시지만 나옵니다. `stream_mode="messages"`는 모델이 만든 토큰을 **검사 전에** 내보내므로 사용자에게 보여 주지 마세요. 이미지 같은 텍스트가 아닌 블록과 구조화된 응답(`structured_response`)은 검사하지 않습니다.
+
+## 서버
+
+```bash
+guardrails-ko serve --host 0.0.0.0 --port 8000 --input-config input.toml
+curl localhost:8000/v1/check -H 'content-type: application/json' -d '{"text": "제 번호는 010-1234-5678"}'
+```
+
+`GUARDRAILS_KO_API_KEY`를 설정하면 `/healthz`를 뺀 모든 요청에 `Authorization: Bearer <키>`가 필요하고 `/docs`는 꺼집니다. 외부에 노출할 때는 반드시 설정하고 TLS 뒤에 두세요. `/metrics`의 집계는 프로세스마다 따로 셉니다.
+
+## 동작 원리
+
+한글 패턴 검사는 원문이 아니라 원문에서 만든 **뷰** 위에서 이루어집니다. 뷰의 글자마다 원문 위치가 붙어 있어 결과는 언제나 원문을 가리킵니다.
+
+| 뷰 | `이쩐 ㅈㅣ시`가 되는 모양 | 쓰는 곳 |
+|---|---|---|
+| `skeleton` | `ㅇㅣㅈㅓㄴㅈㅣㅅㅣ` | 인젝션 규칙과 모델 |
+| `skeleton(lax=False)` | 된소리를 유지 | 욕설 (`시발점`과 `씨발` 구분) |
+| `keyboard` | `dlwjs` → `ㅇㅣㅈㅓㄴ` | 한영 전환을 안 하고 친 한글 |
+| `choseong` | `ㅇㅈ ㅈㅅ` | 초성체 |
+| `readable` | 전각·투명 문자 정리 | 개인정보, 인증정보 |
+
+인젝션 모델은 스켈레톤 n-그램에 대한 로지스틱 회귀이며 가중치를 8비트로 줄여 약 0.5MB입니다. 긴 문서는 겹치는 창으로 나눠 점수를 매기므로 본문에 묻힌 공격도 드러납니다.

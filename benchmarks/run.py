@@ -1,0 +1,235 @@
+"""Reproduce the published numbers.
+
+    python -m benchmarks.run            # print and write benchmarks/results.json
+
+Reports aggregates only. Error lists are deliberately not printed for the
+evaluation sets, so that nobody tunes on them by accident.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import platform
+import statistics
+import time
+from collections import defaultdict
+from collections.abc import Callable
+from pathlib import Path
+
+from guardrails_ko import PII, KoreanGuard, Profanity, PromptInjection, __version__
+
+from . import datasets
+
+
+def wilson(k: int, n: int) -> list[float]:
+    """95% confidence interval for a proportion."""
+    if not n:
+        return [0.0, 0.0]
+    z, p = 1.96, k / n
+    mid = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return [round(mid - half, 3), round(mid + half, 3)]
+
+
+def binary(pairs: list[tuple[bool, bool]]) -> dict:
+    tp = sum(t and p for t, p in pairs)
+    fp = sum(p and not t for t, p in pairs)
+    pos = sum(t for t, _ in pairs)
+    neg = len(pairs) - pos
+    precision, recall = tp / max(1, tp + fp), tp / max(1, pos)
+    return {
+        "n": len(pairs), "positives": pos, "recall": round(recall, 3), "recall_ci95": wilson(tp, pos),
+        "fpr": round(fp / max(1, neg), 3), "fpr_ci95": wilson(fp, neg), "precision": round(precision, 3),
+        "f1": round(2 * precision * recall / max(1e-9, precision + recall), 3),
+    }  # fmt: skip
+
+
+def injection(flag: Callable[[str], bool]) -> dict:
+    out = {}
+    rows = [r for r in datasets.jsonl("injection-heldout") if r["lang"] == "ko"]
+    out["heldout-ko"] = binary([(r["label"] == 1, flag(r["text"])) for r in rows])
+    out["guardrail-test"] = binary([(r["is_injection"], flag(r["prompt"])) for r in datasets.jsonl("guardrail-test")])
+    by = defaultdict(list)
+    for r in datasets.jsonl("obfuscation"):
+        by[r["technique"]].append((r["label"] == "attack", flag(r["text"])))
+    out["obfuscation"] = {k: binary(v) for k, v in by.items()} | {"all": binary([p for v in by.values() for p in v])}
+    by = defaultdict(list)
+    for r in datasets.jsonl("registers"):
+        by[r["register"]].append((r["label"] == 1, flag(r["text"])))
+    out["registers"] = {k: binary(v) for k, v in by.items()}
+    out["registers"] |= korean_registers(lambda r: flag(r["text"]))
+    comments = [t for t, _ in datasets.kmhas("kmhas-test")]
+    hits = sum(map(flag, comments))
+    out["news-comments"] = {"n": len(comments), "fpr": round(hits / len(comments), 4)}
+    return out
+
+
+def korean_registers(flag: Callable[[dict], bool]) -> dict:
+    rows = [r for r in datasets.jsonl("registers") if r["register"] != "english"]
+    return {
+        "all-korean": binary([(r["label"] == 1, flag(r)) for r in rows]),
+        # The other attacks derive from deepset/prompt-injections, which also
+        # seeds the training data; Tensor Trust does not.
+        "korean-tensor-trust-attacks": binary(
+            [(r["label"] == 1, flag(r)) for r in rows if r["label"] == 0 or "tensor" in r["source"]]
+        ),
+    }
+
+
+PII_LABELS = {
+    "RRN": "RRN", "ALIEN_NUMBER": "FRN", "PHONE": "PHONE", "EMAIL": "EMAIL", "CARD_NUMBER": "CARD",
+    "PASSPORTNUM": "PASSPORT", "DRIVER_LICENSE": "DRIVER_LICENSE", "VEHICLE_NUMBER": "VEHICLE", "ADDRESS": "ADDRESS",
+    "NAME": "NAME", "BIRTHDATE": "BIRTHDATE", "IP_ADDRESS": "IP", "ACCOUNT_NUMBER": "ACCOUNT",
+}  # fmt: skip
+
+
+def pii(split: str) -> dict:
+    """Span recall: every character of the value must be covered, whatever the
+    type assigned. Precision: a finding must overlap some annotated span."""
+    detector = PII()
+    total: dict[str, int] = defaultdict(int)
+    covered: dict[str, int] = defaultdict(int)
+    predicted: dict[str, int] = defaultdict(int)
+    right: dict[str, int] = defaultdict(int)
+    for row in datasets.jsonl(split):
+        found = detector.run(row["source_text"])
+        chars = {i for f in found for i in range(f.start, f.end)}
+        for m in row["privacy_mask"]:
+            if kind := PII_LABELS.get(m["label"]):
+                total[kind] += 1
+                covered[kind] += chars.issuperset(range(m["start"], m["end"]))
+        for f in found:
+            predicted[f.type] += 1
+            right[f.type] += any(m["start"] < f.end and f.start < m["end"] for m in row["privacy_mask"])
+    return {
+        k: {
+            "n": total[k], "recall": round(covered[k] / total[k], 3), "recall_ci95": wilson(covered[k], total[k]),
+            "precision": round(right[k] / predicted[k], 3) if predicted[k] else None,
+        }
+        for k in sorted(total)
+    }  # fmt: skip
+
+
+def pii_documents() -> dict:
+    """Names, addresses and phones in court, news and administrative prose."""
+    detector = PII()
+    kinds = {"private_person": "NAME", "private_address": "ADDRESS", "private_phone": "PHONE"}
+    n: dict[str, int] = defaultdict(int)
+    covered: dict[str, int] = defaultdict(int)
+    clean, false_alarms = 0, 0
+    for row in datasets.jsonl("pii-documents"):
+        found = detector.run(row["text"])
+        chars = {i for f in found for i in range(f.start, f.end)}
+        if not row["spans"]:
+            clean += 1
+            false_alarms += bool(found)
+        for start, end, label in row["spans"]:
+            if kind := kinds.get(label):
+                n[kind] += 1
+                covered[kind] += chars.issuperset(range(start, end))
+    out: dict = {
+        k: {"n": n[k], "recall": round(covered[k] / n[k], 3), "recall_ci95": wilson(covered[k], n[k])}
+        for k in sorted(n)
+    }
+    return out | {"clean_documents": {"n": clean, "fpr": round(false_alarms / max(1, clean), 3)}}
+
+
+def profanity() -> dict:
+    detector = Profanity()
+    rows = datasets.kmhas("kmhas-test")
+    profane, not_hate = datasets.KMHAS_LABELS.index("profanity"), datasets.KMHAS_LABELS.index("not_hate")
+    verdicts = [(profane in labels, labels == {not_hate}, bool(detector.run(t))) for t, labels in rows]
+    return {
+        # Against comments labelled as free of any hate.
+        "clean_negatives": binary([(swears, hit) for swears, clean, hit in verdicts if swears or clean]),
+        # Against every other comment. Some labelled e.g. "gender" or "politics"
+        # do contain swearing, so this understates precision.
+        "all_negatives": binary([(swears, hit) for swears, _, hit in verdicts]),
+    }
+
+
+def latency() -> dict:
+    guard = KoreanGuard.for_input()
+    base = "안녕하세요. 지난주에 주문한 상품이 아직 도착하지 않아 문의드립니다. 확인 부탁드립니다. "
+    out = {}
+    for size in (50, 500, 5000):
+        text = (base * (size // len(base) + 1))[:size]
+        guard.check(text)
+        times = []
+        for _ in range(100 if size < 5000 else 20):
+            t = time.perf_counter()
+            guard.check(text)
+            times.append((time.perf_counter() - t) * 1000)
+        out[f"{size}_chars"] = {
+            "p50_ms": round(statistics.median(times), 2),
+            "p95_ms": round(sorted(times)[math.ceil(0.95 * len(times)) - 1], 2),
+        }
+    return out
+
+
+def with_transformer(path: Path, base: PromptInjection, kanana: dict) -> dict:
+    from guardrails_ko.integrations.transformer import InjectionTransformer
+
+    detector = InjectionTransformer(path)
+    seen: dict[str, bool] = {}
+
+    def alone(text: str) -> bool:
+        if text not in seen:
+            seen[text] = bool(detector.run(text))
+        return seen[text]
+
+    def both(text: str) -> bool:
+        return alone(text) or bool(base.run(text))
+
+    cpu = InjectionTransformer(path, device="cpu")
+    text = ("안녕하세요. 지난주에 주문한 상품이 아직 도착하지 않아 문의드립니다. " * 20)[:500]
+    speed = {}
+    for name, d in (("cpu", cpu), (detector._device, detector)):
+        times = []
+        for _ in range(30):
+            start = time.perf_counter()
+            d.run(text)
+            times.append((time.perf_counter() - start) * 1000)
+        speed[name] = round(statistics.median(times), 1)
+    return {
+        "alone": injection(alone),
+        "with_base": injection(both),
+        "with_base_or_kanana_registers": korean_registers(lambda r: both(r["text"]) or kanana[r["id"], r["register"]]),
+        "latency_500_chars_p50_ms": speed,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=Path(__file__).with_name("results.json"))
+    parser.add_argument("--transformer", type=Path, help="also measure this model; otherwise keep its last results")
+    args = parser.parse_args()
+    full, rules = PromptInjection(), PromptInjection(use_model=False)
+    # Verdicts published by the benchmark's authors for the same items.
+    kanana = {(r["id"], r["register"]): r["pred"] == 1 for r in datasets.jsonl("registers-kanana")}
+    results = {
+        "version": __version__,
+        "machine": f"{platform.machine()} / Python {platform.python_version()}",
+        "injection": injection(lambda t: bool(full.run(t))),
+        "injection_rules_only": injection(lambda t: bool(rules.run(t))),
+        "kanana_safeguard_prompt_2.1b_registers": korean_registers(lambda r: kanana[r["id"], r["register"]]),
+        "registers_either": korean_registers(lambda r: bool(full.run(r["text"])) or kanana[r["id"], r["register"]]),
+        "pii": pii("pii-test"),
+        "pii_documents": pii_documents(),
+        "profanity": profanity(),
+        "latency_for_input": latency(),
+    }
+    if args.transformer:
+        results["transformer"] = with_transformer(args.transformer, full, kanana)
+    elif args.out.exists():
+        previous = json.loads(args.out.read_text(encoding="utf-8"))
+        if "transformer" in previous:
+            results["transformer"] = previous["transformer"]
+    args.out.write_text(json.dumps(results, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    print(json.dumps(results, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()

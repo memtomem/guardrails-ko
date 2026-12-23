@@ -1,0 +1,22 @@
+guardrails-ko
+
+The bundled model `guardrails_ko/data/injection.bin` was trained on:
+
+- CheezOne/prompt-injection-jailbreak-chinese-japanese-korean-english
+  (Korean and English rows of the training split), CC-BY-4.0
+  https://huggingface.co/datasets/CheezOne/prompt-injection-jailbreak-chinese-japanese-korean-english
+- townboy/korean-pii-dataset (1,500 synthetic records of the training split,
+  used as benign text), CC-BY-4.0
+  https://huggingface.co/datasets/townboy/korean-pii-dataset
+- e9t/nsmc, Naver film reviews (used as benign text), CC0-1.0
+  https://github.com/e9t/nsmc
+- songys/Chatbot_data (used as benign text), MIT, Copyright Youngsook Song
+  https://github.com/songys/Chatbot_data
+- Templates written for this project (training/seeds.py)
+
+training/train_transformer.py fine-tunes intfloat/multilingual-e5-small (MIT)
+on the same sources plus the Chinese and Japanese rows of the first. Its output
+is not included in this package.
+
+Evaluation datasets are downloaded by benchmarks/datasets.py, which records
+their sources and licences. None of them is redistributed here.

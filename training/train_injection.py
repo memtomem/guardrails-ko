@@ -1,0 +1,79 @@
+"""Train the bundled injection model and choose its threshold.
+
+    python -m training.train_injection
+
+Only training splits are read here. The threshold flags at most 2% of
+benign development prompts and 0.2% of held-out everyday Korean; evaluation
+sets are never consulted.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+from scipy.sparse import csr_matrix
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+
+from guardrails_ko.model import LinearModel, dump, features
+from guardrails_ko.text import skeleton
+from training.data import pick_threshold, split
+
+ORDERS = (3, 4, 5, 6, 8, 10)
+BUCKETS = 2**19
+OUT = Path(__file__).resolve().parent.parent / "src/guardrails_ko/data/injection.bin"
+
+
+def matrix(texts: list[str]) -> csr_matrix:
+    indices: list[int] = []
+    indptr = [0]
+    data: list[float] = []
+    for t in texts:
+        f = features(skeleton(t).text, ORDERS, BUCKETS)
+        indices += f
+        data += [1 / max(1, len(f)) ** 0.5] * len(f)
+        indptr.append(len(indices))
+    return csr_matrix((data, indices, indptr), shape=(len(texts), BUCKETS))
+
+
+def main() -> None:
+    train, dev, everyday, dev_records = split()
+    y = np.array([label for _, label in train])
+    clf = LogisticRegression(C=40, max_iter=3000, class_weight="balanced").fit(matrix([t for t, _ in train]), y)
+    w = clf.coef_[0]
+    scale = float(np.abs(w).max() / 127)
+    quantised = np.clip(np.round(w / scale), -127, 127).astype(np.int8)
+    model = LinearModel(quantised.tobytes(), scale, float(clf.intercept_[0]), ORDERS, 0.5)
+
+    def top(text: str) -> float:
+        return max((s for *_, s in model.windows(skeleton(text).text)), default=0.0)
+
+    scores = np.array([top(t) for t, _ in dev])
+    truth = np.array([label for _, label in dev])
+    plain = np.array([top(t) for t in everyday])
+    threshold = pick_threshold(scores[truth == 0], plain)
+    model = LinearModel(quantised.tobytes(), scale, model.bias, ORDERS, threshold)
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_bytes(dump(model))
+    print(
+        json.dumps(
+            {
+                "train_rows": len(train),
+                "dev_rows": len(dev),
+                "dev_auc": round(float(roc_auc_score(truth, scores)), 4),
+                "threshold": threshold,
+                "dev_recall": round(float((scores[truth == 1] >= threshold).mean()), 4),
+                "dev_fpr": round(float((scores[truth == 0] >= threshold).mean()), 4),
+                "everyday_fpr": round(float((plain >= threshold).mean()), 4),
+                "dev_records_fpr": round(float(np.mean([top(t) >= threshold for t in dev_records])), 4),
+                "bytes": OUT.stat().st_size,
+            },
+            indent=1,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()
