@@ -58,7 +58,7 @@ def _load(model_name: str, revision: str | None, device_map: str) -> Callable[[s
 
     tokenizer = AutoTokenizer.from_pretrained(model_name, revision=revision)
     model = AutoModelForCausalLM.from_pretrained(
-        model_name, revision=revision, torch_dtype=torch.float16, device_map=device_map
+        model_name, revision=revision, dtype=torch.float16, device_map=device_map
     ).eval()
     lock = threading.Lock()
 
