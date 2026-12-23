@@ -11,3 +11,7 @@ build/
 .hypothesis/
 .DS_Store
 models/
+
+# memtomem local artifacts (ADR-0011 project_local tier)
+.memtomem/*.local/
+.memtomem/.staging/
