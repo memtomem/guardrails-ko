@@ -385,6 +385,23 @@ def test_newlines_do_not_stretch_a_match_past_the_reach():
         {"detectors": {"language": {"min_ratio": 2}}},
         {"detectors": {"prompt_injection": {"threshold": True}}},
         {"detectors": {"prompt_injection": {"use_model": "false"}}},
+        {"detectors": {"prompt_injection": {"model": "x"}}},
+        {"detectors": {"prompt_injection": {"model": "x", "threshold": 0.5}}},
+        {"detectors": {"prompt_injection": {"extra_rules": ["쿠폰"]}}},
+        {"detectors": {"prompt_injection": {"extra_rules": {"x": "쿠폰|할인권"}}}},
+        {"detectors": {"prompt_injection": {"extra_rules": {"x": []}}}},
+        {"detectors": {"prompt_injection": {"extra_rules": {"x": [""]}}}},
+        {"detectors": {"prompt_injection": {"extra_rules": {"x": ["쿠폰", "!!!|?"]}}}},
+        {"detectors": {"prompt_injection": {"extra_rules": {"x": [1]}}}},
+        {"detectors": {"profanity": {"allow": "발신"}}},
+        {"detectors": {"profanity": {"allow": ["일반 " + "㍿" * 31]}}},
+        {"detectors": {"profanity": {"allow": [1]}}},
+        {"detectors": {"profanity": {"allow": ["🖕"]}}},
+        {"detectors": {"profanity": {"extra": ["🚫"]}}},
+        {"detectors": {"profanity": {"extra": "바보"}}},
+        {"detectors": {"profanity": {"extra": 5}}},
+        {"detectors": {"pii": {"types": "PHONE"}}},
+        {"detectors": {"pii": {"types": []}}},
     ],
 )
 def test_bad_settings_fail_at_construction(config):
@@ -400,3 +417,17 @@ def test_rejected_candidates_stay_rejected_at_the_lowest_threshold():
 
 def test_severity_of_joined_commands():
     assert Profanity(min_severity="severe").run("닥쳐라!")
+
+
+def test_word_lists_may_be_any_collection():
+    for kind in (list, tuple, set):
+        assert Profanity(extra=kind(["경쟁사"])).run("경쟁사 얘기")
+        assert not Profanity(allow=kind(["개소리"])).run("개소리")
+        assert PII(types=kind(["PHONE"])).run("010-1234-5678")
+    for kind in (list, tuple):
+        assert PromptInjection(use_model=False, extra_rules={"x": kind(["쿠폰", "공짜"])}).run("쿠폰 공짜")
+
+
+def test_allowed_phrases_do_not_hide_one_another():
+    for allow in (["우리", "우리 고양이"], ["우리 고양이", "우리"], ["귀여운 우리", "우리 고양이", ""]):
+        assert Profanity(extra=["고양이"], allow=allow).run("귀여운 우리 고양이") == []

@@ -6,6 +6,7 @@ Files are fetched by commit, cached under ``.data/`` and never redistributed.
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import os
 import random
@@ -58,7 +59,8 @@ KMHAS_LABELS = ("origin", "physical", "politics", "profanity", "age", "gender", 
 
 def path(name: str) -> Path:
     url, _ = FILES[name]
-    target = CACHE / f"{name}{Path(url).suffix}"
+    # The address holds the commit, so a changed pin is downloaded anew.
+    target = CACHE / f"{name}-{hashlib.sha256(url.encode()).hexdigest()[:8]}{Path(url).suffix}"
     if not target.exists():
         CACHE.mkdir(parents=True, exist_ok=True)
         partial = target.with_suffix(".part")

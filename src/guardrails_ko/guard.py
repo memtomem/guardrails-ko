@@ -27,7 +27,8 @@ class KoreanGuard:
         max_chars: Longer text is blocked unexamined, which bounds the cost of
             one call.
         on_error: ``"block"`` or ``"allow"``.
-        on_result: Called with each result, for metrics or audit logs.
+        on_result: Called with each result, for metrics or audit logs. A stream
+            is one result, reported when it ends.
     """
 
     def __init__(
@@ -117,12 +118,16 @@ class KoreanGuard:
         pieces = [""] * len(parts) if action is Action.BLOCK else _write(text, [len(p) for p in parts], masks)
         elapsed = (time.perf_counter() - started) * 1000
         result = Result(action, "".join(pieces), tuple(findings), vault, elapsed)
+        self._report(result)
+        return result, pieces
+
+    def _report(self, result: Result) -> None:
+        """Hand a finished result to ``on_result``, whose errors change nothing."""
         if self.on_result is not None:
             try:
                 self.on_result(result)
             except Exception as exc:
                 logger.error("on_result callback failed: %s", type(exc).__name__)
-        return result, pieces
 
     def _add_pieces(self, text: str, parts: Sequence[str], findings: list[Finding]) -> list[Finding]:
         by_detector: dict[str, list[Finding]] = {}

@@ -3,13 +3,47 @@
 from __future__ import annotations
 
 import argparse
+import codecs
+import contextlib
+import io
+import ipaddress
 import json
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from . import __version__
 from .guard import KoreanGuard
+from .types import Result
+
+_BOM = "\ufeff"  # Windows editors put it first; "utf-8-sig" would also swallow half of one
+
+
+def _utf8_stdio() -> None:
+    """Make redirected input and output UTF-8, whatever the locale says.
+
+    A pipe on Windows gets the ANSI code page, which lacks most characters.
+    Printing would then fail once the decision was made, and the exit code would
+    report an error in its place. ``PYTHONIOENCODING`` still overrides this.
+    """
+    chosen = "PYTHONIOENCODING" in os.environ
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if not isinstance(stream, io.TextIOWrapper):
+            continue
+        errors = None if stream is sys.stdin else "backslashreplace"
+        if (chosen and codecs.lookup(stream.encoding).name != "utf-8-sig") or stream.isatty():
+            stream.reconfigure(errors=errors)
+        else:
+            stream.reconfigure(encoding="utf-8", errors=errors)
+
+
+def _json(result: Result, indent: int | None = None) -> str:
+    # What "backslashreplace" writes for a missing character is not valid JSON,
+    # so output that cannot hold every character is escaped the JSON way.
+    encoding = codecs.lookup(getattr(sys.stdout, "encoding", None) or "utf-8").name
+    data = {"text": result.text, **result.to_dict()}
+    return json.dumps(data, ensure_ascii=encoding != "utf-8", indent=indent)
 
 
 def _guard(args: argparse.Namespace) -> KoreanGuard:
@@ -26,20 +60,23 @@ def _check(args: argparse.Namespace) -> int:
     guard = _guard(args)
     if args.lines:
         blocked = False
-        source = args.file.open(encoding="utf-8") if args.file else sys.stdin
-        with source:
-            for line in source:
-                result = guard.check(line.rstrip("\r\n"))
+        # Standard input belongs to the caller and stays open.
+        with args.file.open(encoding="utf-8") if args.file else contextlib.nullcontext(sys.stdin) as source:
+            for number, line in enumerate(source):
+                if number == 0 and line == _BOM:
+                    continue  # an empty file, but for the mark
+                result = guard.check((line if number else line.removeprefix(_BOM)).rstrip("\r\n"))
                 blocked |= result.blocked
-                print(json.dumps({"text": result.text, **result.to_dict()}, ensure_ascii=False))
+                print(_json(result))
         return int(blocked)
     if args.text is not None:
         text = args.text
     else:
         text = args.file.read_text(encoding="utf-8") if args.file else sys.stdin.read()
+        text = text.removeprefix(_BOM)
     result = guard.check(text)
     if args.json:
-        print(json.dumps({"text": result.text, **result.to_dict()}, ensure_ascii=False, indent=2))
+        print(_json(result, indent=2))
     else:
         print(result.action.name)
         for f in result.findings:
@@ -47,6 +84,13 @@ def _check(args: argparse.Namespace) -> int:
         if result.allowed:
             print(result.text)
     return int(result.blocked)
+
+
+def _is_loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
 
 
 def _serve(args: argparse.Namespace) -> int:
@@ -62,6 +106,11 @@ def _serve(args: argparse.Namespace) -> int:
         guards["input"] = KoreanGuard.from_config(args.input_config)
     if args.output_config:
         guards["output"] = KoreanGuard.from_config(args.output_config)
+    if not os.environ.get("GUARDRAILS_KO_API_KEY") and not _is_loopback(args.host):
+        print(
+            f"warning: serving on {args.host} without GUARDRAILS_KO_API_KEY; anyone who can reach it can use it",
+            file=sys.stderr,
+        )
     uvicorn.run(create_app(guards), host=args.host, port=args.port)
     return 0
 
@@ -87,9 +136,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     serve.add_argument("--output-config", type=Path)
     serve.set_defaults(run=_serve)
 
+    if argv is None:  # run as a program: the standard streams are ours to set up
+        _utf8_stdio()
     args = parser.parse_args(argv)
     try:
         return int(args.run(args))
+    except UnicodeDecodeError as exc:
+        print(f"error: cannot read the input as {exc.encoding} (byte {exc.start})", file=sys.stderr)
+        return 2
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

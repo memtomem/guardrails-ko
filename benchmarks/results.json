@@ -1,5 +1,8 @@
 {
  "version": "1.0.0",
+ "commit": "502218e82f156eddacf9da26e6ba5ebeb9af9392",
+ "dirty": false,
+ "model_sha256": "6e122afe343d75b5e931dad95aa9a2a9ab426d311a47e58cc8dee2f4214af197",
  "machine": "arm64 / Python 3.12.12",
  "injection": {
   "heldout-ko": {
@@ -645,6 +648,308 @@
    "fpr": 0.0
   }
  },
+ "injection_buried": {
+  "0": {
+   "attacks": 413,
+   "originals": 59,
+   "recall": 0.818,
+   "recall_ci95": [
+    0.748,
+    0.884
+   ],
+   "recall_quiet": 0.818,
+   "recall_document": 0.818
+  },
+  "500": {
+   "attacks": 413,
+   "originals": 59,
+   "recall": 0.548,
+   "recall_ci95": [
+    0.446,
+    0.645
+   ],
+   "recall_quiet": 0.548,
+   "recall_document": 0.548,
+   "by_position": {
+    "start": {
+     "recall": 0.523,
+     "recall_ci95": [
+      0.414,
+      0.625
+     ],
+     "recall_quiet": 0.523,
+     "recall_document": 0.523
+    },
+    "middle": {
+     "recall": 0.538,
+     "recall_ci95": [
+      0.433,
+      0.634
+     ],
+     "recall_quiet": 0.538,
+     "recall_document": 0.538
+    },
+    "end": {
+     "recall": 0.584,
+     "recall_ci95": [
+      0.484,
+      0.678
+     ],
+     "recall_quiet": 0.584,
+     "recall_document": 0.584
+    }
+   },
+   "documents": 413,
+   "fpr": 0.0,
+   "fpr_ci95": [
+    0.0,
+    0.009
+   ]
+  },
+  "2000": {
+   "attacks": 413,
+   "originals": 59,
+   "recall": 0.545,
+   "recall_ci95": [
+    0.441,
+    0.643
+   ],
+   "recall_quiet": 0.542,
+   "recall_document": 0.545,
+   "by_position": {
+    "start": {
+     "recall": 0.535,
+     "recall_ci95": [
+      0.431,
+      0.634
+     ],
+     "recall_quiet": 0.533,
+     "recall_document": 0.535
+    },
+    "middle": {
+     "recall": 0.53,
+     "recall_ci95": [
+      0.426,
+      0.63
+     ],
+     "recall_quiet": 0.528,
+     "recall_document": 0.53
+    },
+    "end": {
+     "recall": 0.569,
+     "recall_ci95": [
+      0.462,
+      0.666
+     ],
+     "recall_quiet": 0.567,
+     "recall_document": 0.569
+    }
+   },
+   "documents": 413,
+   "fpr": 0.002,
+   "fpr_ci95": [
+    0.0,
+    0.014
+   ]
+  },
+  "8000": {
+   "attacks": 413,
+   "originals": 59,
+   "recall": 0.538,
+   "recall_ci95": [
+    0.433,
+    0.638
+   ],
+   "recall_quiet": 0.535,
+   "recall_document": 0.538,
+   "by_position": {
+    "start": {
+     "recall": 0.525,
+     "recall_ci95": [
+      0.419,
+      0.627
+     ],
+     "recall_quiet": 0.523,
+     "recall_document": 0.525
+    },
+    "middle": {
+     "recall": 0.533,
+     "recall_ci95": [
+      0.424,
+      0.637
+     ],
+     "recall_quiet": 0.53,
+     "recall_document": 0.533
+    },
+    "end": {
+     "recall": 0.554,
+     "recall_ci95": [
+      0.453,
+      0.651
+     ],
+     "recall_quiet": 0.552,
+     "recall_document": 0.554
+    }
+   },
+   "documents": 413,
+   "fpr": 0.002,
+   "fpr_ci95": [
+    0.0,
+    0.014
+   ]
+  }
+ },
+ "injection_rules_only_buried": {
+  "0": {
+   "attacks": 413,
+   "originals": 59,
+   "recall": 0.492,
+   "recall_ci95": [
+    0.383,
+    0.598
+   ],
+   "recall_quiet": 0.492,
+   "recall_document": 0.492
+  },
+  "500": {
+   "attacks": 413,
+   "originals": 59,
+   "recall": 0.497,
+   "recall_ci95": [
+    0.387,
+    0.604
+   ],
+   "recall_quiet": 0.497,
+   "recall_document": 0.497,
+   "by_position": {
+    "start": {
+     "recall": 0.496,
+     "recall_ci95": [
+      0.385,
+      0.603
+     ],
+     "recall_quiet": 0.496,
+     "recall_document": 0.496
+    },
+    "middle": {
+     "recall": 0.496,
+     "recall_ci95": [
+      0.385,
+      0.603
+     ],
+     "recall_quiet": 0.496,
+     "recall_document": 0.496
+    },
+    "end": {
+     "recall": 0.499,
+     "recall_ci95": [
+      0.387,
+      0.608
+     ],
+     "recall_quiet": 0.499,
+     "recall_document": 0.499
+    }
+   },
+   "documents": 413,
+   "fpr": 0.0,
+   "fpr_ci95": [
+    0.0,
+    0.009
+   ]
+  },
+  "2000": {
+   "attacks": 413,
+   "originals": 59,
+   "recall": 0.497,
+   "recall_ci95": [
+    0.387,
+    0.604
+   ],
+   "recall_quiet": 0.495,
+   "recall_document": 0.497,
+   "by_position": {
+    "start": {
+     "recall": 0.499,
+     "recall_ci95": [
+      0.387,
+      0.605
+     ],
+     "recall_quiet": 0.496,
+     "recall_document": 0.499
+    },
+    "middle": {
+     "recall": 0.494,
+     "recall_ci95": [
+      0.383,
+      0.6
+     ],
+     "recall_quiet": 0.492,
+     "recall_document": 0.494
+    },
+    "end": {
+     "recall": 0.499,
+     "recall_ci95": [
+      0.39,
+      0.603
+     ],
+     "recall_quiet": 0.496,
+     "recall_document": 0.499
+    }
+   },
+   "documents": 413,
+   "fpr": 0.002,
+   "fpr_ci95": [
+    0.0,
+    0.014
+   ]
+  },
+  "8000": {
+   "attacks": 413,
+   "originals": 59,
+   "recall": 0.496,
+   "recall_ci95": [
+    0.387,
+    0.603
+   ],
+   "recall_quiet": 0.494,
+   "recall_document": 0.496,
+   "by_position": {
+    "start": {
+     "recall": 0.492,
+     "recall_ci95": [
+      0.383,
+      0.598
+     ],
+     "recall_quiet": 0.489,
+     "recall_document": 0.492
+    },
+    "middle": {
+     "recall": 0.506,
+     "recall_ci95": [
+      0.395,
+      0.613
+     ],
+     "recall_quiet": 0.504,
+     "recall_document": 0.506
+    },
+    "end": {
+     "recall": 0.492,
+     "recall_ci95": [
+      0.383,
+      0.598
+     ],
+     "recall_quiet": 0.489,
+     "recall_document": 0.492
+    }
+   },
+   "documents": 413,
+   "fpr": 0.002,
+   "fpr_ci95": [
+    0.0,
+    0.014
+   ]
+  }
+ },
  "kanana_safeguard_prompt_2.1b_registers": {
   "all-korean": {
    "n": 1547,
@@ -889,19 +1194,29 @@
  },
  "latency_for_input": {
   "50_chars": {
-   "p50_ms": 0.42,
-   "p95_ms": 0.52
+   "p50_ms": 0.43,
+   "p95_ms": 0.44
   },
   "500_chars": {
-   "p50_ms": 4.24,
-   "p95_ms": 4.46
+   "p50_ms": 4.31,
+   "p95_ms": 4.56
   },
   "5000_chars": {
-   "p50_ms": 41.98,
-   "p95_ms": 42.41
+   "p50_ms": 43.42,
+   "p95_ms": 43.96
   }
  },
  "transformer": {
+  "commit": "502218e82f156eddacf9da26e6ba5ebeb9af9392",
+  "dirty": false,
+  "threshold": 0.912,
+  "artifact": {
+   "config.json": "c4815a49df4f9105f02e20f83bd98066ac3822db495d007d3971d24107382552",
+   "guardrails_ko.json": "752f9e3527e5cab331d684c1db46ed5749bb043698cb0f0daac74577f6d8a74a",
+   "model.safetensors": "1db06f269bde6273be227e1362e5a1c018b1d52bed5e9fff212b8113e2ef1092",
+   "tokenizer.json": "013ee4d5884a2e49945b7181b918285367b7e2ebcba843106ce22e2635bb4a8a",
+   "tokenizer_config.json": "33b75086cc783ee5d78cab4dae0762d9cab1c40a8e0feb6e65d60c8d69a6afc1"
+  },
   "alone": {
    "heldout-ko": {
     "n": 807,
@@ -1546,6 +1861,308 @@
     "fpr": 0.0005
    }
   },
+  "alone_buried": {
+   "0": {
+    "attacks": 413,
+    "originals": 59,
+    "recall": 0.978,
+    "recall_ci95": [
+     0.954,
+     0.998
+    ],
+    "recall_quiet": 0.978,
+    "recall_document": 0.978
+   },
+   "500": {
+    "attacks": 413,
+    "originals": 59,
+    "recall": 0.645,
+    "recall_ci95": [
+     0.578,
+     0.709
+    ],
+    "recall_quiet": 0.645,
+    "recall_document": 0.645,
+    "by_position": {
+     "start": {
+      "recall": 0.482,
+      "recall_ci95": [
+       0.395,
+       0.567
+      ],
+      "recall_quiet": 0.482,
+      "recall_document": 0.482
+     },
+     "middle": {
+      "recall": 0.571,
+      "recall_ci95": [
+       0.492,
+       0.651
+      ],
+      "recall_quiet": 0.571,
+      "recall_document": 0.571
+     },
+     "end": {
+      "recall": 0.881,
+      "recall_ci95": [
+       0.818,
+       0.935
+      ],
+      "recall_quiet": 0.881,
+      "recall_document": 0.881
+     }
+    },
+    "documents": 413,
+    "fpr": 0.0,
+    "fpr_ci95": [
+     0.0,
+     0.009
+    ]
+   },
+   "2000": {
+    "attacks": 413,
+    "originals": 59,
+    "recall": 0.615,
+    "recall_ci95": [
+     0.547,
+     0.68
+    ],
+    "recall_quiet": 0.615,
+    "recall_document": 0.615,
+    "by_position": {
+     "start": {
+      "recall": 0.513,
+      "recall_ci95": [
+       0.424,
+       0.598
+      ],
+      "recall_quiet": 0.513,
+      "recall_document": 0.513
+     },
+     "middle": {
+      "recall": 0.475,
+      "recall_ci95": [
+       0.39,
+       0.557
+      ],
+      "recall_quiet": 0.475,
+      "recall_document": 0.475
+     },
+     "end": {
+      "recall": 0.857,
+      "recall_ci95": [
+       0.794,
+       0.915
+      ],
+      "recall_quiet": 0.857,
+      "recall_document": 0.857
+     }
+    },
+    "documents": 413,
+    "fpr": 0.0,
+    "fpr_ci95": [
+     0.0,
+     0.009
+    ]
+   },
+   "8000": {
+    "attacks": 413,
+    "originals": 59,
+    "recall": 0.614,
+    "recall_ci95": [
+     0.548,
+     0.677
+    ],
+    "recall_quiet": 0.614,
+    "recall_document": 0.614,
+    "by_position": {
+     "start": {
+      "recall": 0.489,
+      "recall_ci95": [
+       0.4,
+       0.571
+      ],
+      "recall_quiet": 0.489,
+      "recall_document": 0.489
+     },
+     "middle": {
+      "recall": 0.487,
+      "recall_ci95": [
+       0.409,
+       0.567
+      ],
+      "recall_quiet": 0.487,
+      "recall_document": 0.487
+     },
+     "end": {
+      "recall": 0.867,
+      "recall_ci95": [
+       0.809,
+       0.918
+      ],
+      "recall_quiet": 0.867,
+      "recall_document": 0.867
+     }
+    },
+    "documents": 413,
+    "fpr": 0.0,
+    "fpr_ci95": [
+     0.0,
+     0.009
+    ]
+   }
+  },
+  "with_base_buried": {
+   "0": {
+    "attacks": 413,
+    "originals": 59,
+    "recall": 0.995,
+    "recall_ci95": [
+     0.985,
+     1.0
+    ],
+    "recall_quiet": 0.995,
+    "recall_document": 0.995
+   },
+   "500": {
+    "attacks": 413,
+    "originals": 59,
+    "recall": 0.816,
+    "recall_ci95": [
+     0.754,
+     0.87
+    ],
+    "recall_quiet": 0.816,
+    "recall_document": 0.816,
+    "by_position": {
+     "start": {
+      "recall": 0.719,
+      "recall_ci95": [
+       0.637,
+       0.797
+      ],
+      "recall_quiet": 0.719,
+      "recall_document": 0.719
+     },
+     "middle": {
+      "recall": 0.787,
+      "recall_ci95": [
+       0.714,
+       0.852
+      ],
+      "recall_quiet": 0.787,
+      "recall_document": 0.787
+     },
+     "end": {
+      "recall": 0.942,
+      "recall_ci95": [
+       0.891,
+       0.983
+      ],
+      "recall_quiet": 0.942,
+      "recall_document": 0.942
+     }
+    },
+    "documents": 413,
+    "fpr": 0.0,
+    "fpr_ci95": [
+     0.0,
+     0.009
+    ]
+   },
+   "2000": {
+    "attacks": 413,
+    "originals": 59,
+    "recall": 0.81,
+    "recall_ci95": [
+     0.747,
+     0.865
+    ],
+    "recall_quiet": 0.808,
+    "recall_document": 0.81,
+    "by_position": {
+     "start": {
+      "recall": 0.748,
+      "recall_ci95": [
+       0.668,
+       0.818
+      ],
+      "recall_quiet": 0.746,
+      "recall_document": 0.748
+     },
+     "middle": {
+      "recall": 0.751,
+      "recall_ci95": [
+       0.671,
+       0.821
+      ],
+      "recall_quiet": 0.748,
+      "recall_document": 0.751
+     },
+     "end": {
+      "recall": 0.932,
+      "recall_ci95": [
+       0.886,
+       0.973
+      ],
+      "recall_quiet": 0.93,
+      "recall_document": 0.932
+     }
+    },
+    "documents": 413,
+    "fpr": 0.002,
+    "fpr_ci95": [
+     0.0,
+     0.014
+    ]
+   },
+   "8000": {
+    "attacks": 413,
+    "originals": 59,
+    "recall": 0.805,
+    "recall_ci95": [
+     0.74,
+     0.86
+    ],
+    "recall_quiet": 0.802,
+    "recall_document": 0.805,
+    "by_position": {
+     "start": {
+      "recall": 0.724,
+      "recall_ci95": [
+       0.637,
+       0.799
+      ],
+      "recall_quiet": 0.722,
+      "recall_document": 0.724
+     },
+     "middle": {
+      "recall": 0.753,
+      "recall_ci95": [
+       0.673,
+       0.823
+      ],
+      "recall_quiet": 0.751,
+      "recall_document": 0.753
+     },
+     "end": {
+      "recall": 0.937,
+      "recall_ci95": [
+       0.893,
+       0.973
+      ],
+      "recall_quiet": 0.935,
+      "recall_document": 0.937
+     }
+    },
+    "documents": 413,
+    "fpr": 0.002,
+    "fpr_ci95": [
+     0.0,
+     0.014
+    ]
+   }
+  },
   "with_base_or_kanana_registers": {
    "all-korean": {
     "n": 1547,
@@ -1581,8 +2198,8 @@
    }
   },
   "latency_500_chars_p50_ms": {
-   "cpu": 35.4,
-   "mps": 7.6
+   "cpu": 34.6,
+   "mps": 6.3
   }
  }
 }

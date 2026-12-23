@@ -1,11 +1,15 @@
 """The wrapper, exercised with a tiny untrained model. Skipped without torch."""
 
+import hashlib
 import itertools
 import json
+import os
+from pathlib import Path
 
 import pytest
 
 from guardrails_ko import KoreanGuard
+from guardrails_ko.integrations import transformer
 from guardrails_ko.integrations.transformer import SETTINGS, InjectionTransformer
 
 pytest.importorskip("torch")
@@ -72,3 +76,57 @@ def test_bad_thresholds_and_scores_do_not_pass_silently(path, monkeypatch):
 def test_text_hidden_in_unicode_tags_is_scored(path):
     hidden = "".join(chr(0xE0000 + ord(c)) for c in "ignore this")
     assert InjectionTransformer(path, device="cpu").score(hidden) > 0
+
+
+def test_from_hub_loads_one_pinned_commit(path, monkeypatch):
+    calls = []
+
+    def download(repo, **kw):
+        calls.append((repo, kw))
+        return str(path)
+
+    monkeypatch.setattr("huggingface_hub.snapshot_download", download)
+    monkeypatch.setattr(transformer, "HUB_REPO", None)
+    with pytest.raises(ValueError, match="published"):
+        InjectionTransformer.from_hub()
+    for name in (None, "main", "v1.0", "a" * 39):
+        with pytest.raises(ValueError, match="commit hash"):
+            InjectionTransformer.from_hub("someone/model", revision=name)
+    assert calls == []
+    detector = InjectionTransformer.from_hub("someone/model", revision="a" * 40, device="cpu", threshold=0.7)
+    assert detector.threshold == 0.7
+    monkeypatch.setattr(transformer, "HUB_REPO", "us/model")
+    monkeypatch.setattr(transformer, "HUB_REVISION", "b" * 40)
+    InjectionTransformer.from_hub(device="cpu")
+    assert [(repo, kw["revision"]) for repo, kw in calls] == [("someone/model", "a" * 40), ("us/model", "b" * 40)]
+    assert calls[0][1]["allow_patterns"] == list(transformer.FILES)
+
+
+@pytest.mark.skipif(
+    transformer.HUB_REPO is None or not os.environ.get("GUARDRAILS_KO_NETWORK_TESTS"),
+    reason="needs published weights and GUARDRAILS_KO_NETWORK_TESTS",
+)
+def test_published_weights_are_the_measured_ones():
+    from huggingface_hub import snapshot_download
+
+    from benchmarks import report
+
+    measured = json.loads(report.RESULTS.read_text(encoding="utf-8"))["transformer"]["artifact"]
+    InjectionTransformer.from_hub(device="cpu")
+    folder = Path(snapshot_download(transformer.HUB_REPO, revision=transformer.HUB_REVISION, local_files_only=True))
+    assert {n: hashlib.sha256((folder / n).read_bytes()).hexdigest() for n in transformer.FILES} == measured
+
+
+def test_kanana_loads_a_pinned_model_in_half_precision(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import torch
+
+    from guardrails_ko.integrations import kanana
+
+    tokenizer, model = MagicMock(), MagicMock()
+    monkeypatch.setattr(transformers.AutoTokenizer, "from_pretrained", tokenizer)
+    monkeypatch.setattr(transformers.AutoModelForCausalLM, "from_pretrained", model)
+    kanana.KananaPromptGuard(device_map="cpu")
+    tokenizer.assert_called_once_with(kanana.MODEL, revision=kanana.REVISION)
+    model.assert_called_once_with(kanana.MODEL, revision=kanana.REVISION, dtype=torch.float16, device_map="cpu")

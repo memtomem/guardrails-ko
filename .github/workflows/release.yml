@@ -1,31 +1,96 @@
 name: Release
-# Publishing a GitHub release uploads the package to PyPI through trusted
-# publishing: no token is stored. PyPI must list this workflow and the "pypi"
-# environment as a trusted publisher first.
+# Publishing a GitHub release uploads the package to PyPI. Running this by hand
+# is a dry run: a throwaway development version goes to TestPyPI instead. Both
+# use trusted publishing, so no token is stored; see docs/releasing.md.
 on:
   release:
     types: [published]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install build twine -e ".[dev]"
-      - run: pytest
-      - name: Tag matches the package version
-        run: test "v$(python -c 'import guardrails_ko; print(guardrails_ko.__version__)')" = "$GITHUB_REF_NAME"
-      - run: python -m build && twine check --strict dist/*
+      - name: Number the dry run, as an index never accepts a file name twice
+        if: github.event_name == 'workflow_dispatch'
+        run: sed -i -E "s/^(__version__ = \"[^\"]+)\"/\1.dev${GITHUB_RUN_NUMBER}\"/" src/guardrails_ko/__init__.py
+      - id: version
+        run: echo "version=$(sed -n -E 's/^__version__ = "(.*)"/\1/p' src/guardrails_ko/__init__.py)" >> "$GITHUB_OUTPUT"
+      - run: pip install build twine && python -m build && twine check --strict dist/*
+      - name: A dry run must not carry the real version
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          [[ "$VERSION" == *".dev$GITHUB_RUN_NUMBER" ]]
+          diff <(find dist -type f | sort) <(printf '%s\n' "dist/guardrails_ko-$VERSION"{-py3-none-any.whl,.tar.gz} | sort)
+      - run: sha256sum dist/*
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist
-  publish:
+  verify:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: The wheel works on its own
+        run: |
+          python -m venv /tmp/clean && /tmp/clean/bin/pip install dist/*.whl
+          test "$(/tmp/clean/bin/pip list --format=freeze | grep -vc '^pip\|^setuptools')" = 1
+          /tmp/clean/bin/guardrails-ko check "안녕하세요"
+      - name: The wheel passes the tests shipped in the source distribution
+        run: |
+          mkdir /tmp/sdist && tar xzf dist/*.tar.gz -C /tmp/sdist --strip-components 1
+          python -m venv /tmp/full && /tmp/full/bin/pip install "$(echo "$PWD"/dist/*.whl)[dev]"
+          cd /tmp/sdist
+          /tmp/full/bin/python -c "import guardrails_ko; print(guardrails_ko.__file__); assert 'site-packages' in guardrails_ko.__file__"
+          /tmp/full/bin/python -m pytest -rs | tee /tmp/out
+          test "${PIPESTATUS[0]}" = 0
+          # Only the tests that need torch or numpy may be skipped; CI runs those.
+          ! grep '^SKIPPED' /tmp/out | grep -v "'torch'\|'numpy'"
+  gate:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: The tag names this version, on main, with a dated changelog entry
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          test "v$VERSION" = "$GITHUB_REF_NAME"
+          git merge-base --is-ancestor HEAD origin/main
+          grep -E "^## ${VERSION//./\\.} \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$" CHANGELOG.md
+      - name: CI passed on this very commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -c "$(git rev-parse HEAD)" -s success --json databaseId --jq length)" -ge 1
+      - name: The published numbers measure this code
+        run: pip install -e . && python -m benchmarks.report --check --release
+  publish:
+    needs: [verify, gate]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -35,4 +100,29 @@ jobs:
         with:
           name: dist
           path: dist
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+  dry-run:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [build, verify]
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+      - name: Install what was uploaded
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          python3 -m venv /tmp/clean
+          for _ in $(seq 10); do
+            /tmp/clean/bin/pip install --no-cache-dir -i https://test.pypi.org/simple/ "guardrails-ko==$VERSION" && break
+            sleep 15
+          done
+          /tmp/clean/bin/guardrails-ko check "안녕하세요"

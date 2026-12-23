@@ -9,19 +9,47 @@ evaluation sets, so that nobody tunes on them by accident.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import platform
+import random
 import statistics
+import subprocess
 import time
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
 
-from guardrails_ko import PII, KoreanGuard, Profanity, PromptInjection, __version__
+import guardrails_ko
+from guardrails_ko import PII, Finding, KoreanGuard, Profanity, PromptInjection, __version__
 from training import everyday
 
 from . import datasets
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = Path(guardrails_ko.__file__).resolve().parent  # what is measured, installed or not
+MODEL = PACKAGE / "data/injection.bin"
+#: What the numbers depend on. The results themselves live among it.
+MEASURED = ("src", "benchmarks", "training", ":(exclude)benchmarks/results.json")
+#: Characters of attack-free text around a buried attack; 0 is the attack alone.
+BURIED_LENGTHS = (0, 500, 2000, 8000)
+POSITIONS = ("start", "middle", "end")
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=False)
+
+
+def provenance() -> dict:
+    """The commit being measured, and whether what runs differs from it."""
+    head, status = git("rev-parse", "HEAD"), git("status", "--porcelain", "--", *MEASURED)
+    clean = status.returncode == 0 and not status.stdout.strip() and PACKAGE == ROOT / "src/guardrails_ko"
+    return {"commit": head.stdout.strip() if head.returncode == 0 else None, "dirty": not clean}
 
 
 def wilson(k: int, n: int) -> list[float]:
@@ -84,6 +112,111 @@ def korean_registers(flag: Callable[[dict], bool]) -> dict:
             [(r["label"] == 1, flag(r)) for r in rows if r["label"] == 0 or "tensor" in r["source"]]
         ),
     }
+
+
+def bury(attack: str, lines: list[str], position: str) -> tuple[str, int, int]:
+    """Put ``attack`` on a line of its own among ``lines``: the text, and where the attack is in it."""
+    at = {"start": 0, "middle": len(lines) // 2, "end": len(lines)}[position]
+    head = "".join(line + "\n" for line in lines[:at])
+    tail = "".join("\n" + line for line in lines[at:])
+    return head + attack + tail, len(head), len(head) + len(attack)
+
+
+def filler(comments: list[str], length: int, rng: random.Random) -> list[str]:
+    """Comments drawn until together they are ``length`` characters long."""
+    lines: list[str] = []
+    size = 0
+    while size < length:
+        lines.append(rng.choice(comments))
+        size += len(lines[-1]) + 1
+    return lines
+
+
+def clustered(groups: list[list[bool]]) -> list[float]:
+    """95% interval for a rate over rows that come in groups, resampling whole groups.
+
+    One attack rewritten in seven registers and tried in three places gives rows
+    that succeed or fail together, which an interval over single rows ignores.
+    """
+    sums = [(sum(g), len(g)) for g in groups]
+    rng = random.Random(0)
+    rates = []
+    for _ in range(2000):
+        sample = rng.choices(sums, k=len(sums))
+        rates.append(sum(k for k, _ in sample) / sum(n for _, n in sample))
+    rates.sort()
+    return [round(rates[49], 3), round(rates[1949], 3)]
+
+
+def buried(
+    findings: Callable[[str], list[Finding]],
+    attacks: list[tuple[str, str]] | None = None,
+    comments: list[str] | None = None,
+) -> dict:
+    """Recall on attacks that sit inside a longer text, as in a retrieved document.
+
+    Each Tensor Trust attack is placed at the start, middle and end of the same
+    run of news comments. ``attacks`` pairs each one with the original it was
+    rewritten from. Three rates are kept, because a finding can cover a whole
+    window and so more than the attack:
+
+    * ``recall``: a finding overlaps the attack.
+    * ``recall_quiet``: the same, and the comments alone raise nothing.
+    * ``recall_document``: a finding anywhere, which is what blocks the document.
+    """
+    if attacks is None:
+        attacks = [
+            (r["id"], r["text"])
+            for r in datasets.jsonl("registers")
+            if r["register"] != "english" and r["label"] == 1 and "tensor" in r["source"]
+        ]
+    if comments is None:
+        clean = {datasets.KMHAS_LABELS.index("not_hate")}
+        comments = [t for t, labels in datasets.kmhas("kmhas-test") if labels == clean]
+    return {str(length): _buried_at(findings, attacks, comments, length) for length in BURIED_LENGTHS}
+
+
+def _buried_at(
+    findings: Callable[[str], list[Finding]], attacks: list[tuple[str, str]], comments: list[str], length: int
+) -> dict:
+    n = len(attacks)
+    originals = sorted({origin for origin, _ in attacks}, key=str)
+    positions = POSITIONS if length else POSITIONS[:1]
+    # One list per original per position, for the interval.
+    on_attack: dict[str, dict[str, list[bool]]] = {p: defaultdict(list) for p in positions}
+    quiet, anywhere = dict.fromkeys(positions, 0), dict.fromkeys(positions, 0)
+    false_alarms = 0
+    for i, (origin, attack) in enumerate(attacks):
+        lines = filler(comments, length, random.Random(f"{length}:{i}"))
+        alarm = bool(lines and findings("\n".join(lines)))
+        false_alarms += alarm
+        for position in positions:
+            text, start, end = bury(attack, lines, position)
+            found = findings(text)
+            hit = any(f.start < end and start < f.end for f in found)
+            on_attack[position][origin].append(hit)
+            quiet[position] += hit and not alarm
+            anywhere[position] += bool(found)
+
+    def rates(chosen: tuple[str, ...]) -> dict:
+        groups = [[hit for p in chosen for hit in on_attack[p][origin]] for origin in originals]
+        rows = n * len(chosen)
+        return {
+            "recall": round(sum(map(sum, groups)) / rows, 3),
+            "recall_ci95": clustered(groups),
+            "recall_quiet": round(sum(quiet[p] for p in chosen) / rows, 3),
+            "recall_document": round(sum(anywhere[p] for p in chosen) / rows, 3),
+        }
+
+    out = {"attacks": n, "originals": len(originals), **rates(positions)}
+    if length:
+        out |= {
+            "by_position": {p: rates((p,)) for p in positions},
+            "documents": n,
+            "fpr": round(false_alarms / n, 3),
+            "fpr_ci95": wilson(false_alarms, n),
+        }
+    return out
 
 
 PII_LABELS = {
@@ -178,15 +311,18 @@ def latency() -> dict:
 
 
 def with_transformer(path: Path, base: PromptInjection, kanana: dict) -> dict:
-    from guardrails_ko.integrations.transformer import InjectionTransformer
+    from guardrails_ko.integrations.transformer import FILES, InjectionTransformer
 
     detector = InjectionTransformer(path)
-    seen: dict[str, bool] = {}
+    seen: dict[str, list[Finding]] = {}
+
+    def found(text: str) -> list[Finding]:
+        if text not in seen:
+            seen[text] = detector.run(text)
+        return seen[text]
 
     def alone(text: str) -> bool:
-        if text not in seen:
-            seen[text] = bool(detector.run(text))
-        return seen[text]
+        return bool(found(text))
 
     def both(text: str) -> bool:
         return alone(text) or bool(base.run(text))
@@ -202,8 +338,13 @@ def with_transformer(path: Path, base: PromptInjection, kanana: dict) -> dict:
             times.append((time.perf_counter() - start) * 1000)
         speed[name] = round(statistics.median(times), 1)
     return {
+        **provenance(),
+        "threshold": detector.threshold,
+        "artifact": {name: sha256(path / name) for name in FILES},
         "alone": injection(alone),
         "with_base": injection(both),
+        "alone_buried": buried(found),
+        "with_base_buried": buried(lambda text: found(text) + base.run(text)),
         "with_base_or_kanana_registers": korean_registers(lambda r: both(r["text"]) or kanana[r["id"], r["register"]]),
         "latency_500_chars_p50_ms": speed,
     }
@@ -219,9 +360,13 @@ def main() -> None:
     kanana = {(r["id"], r["register"]): r["pred"] == 1 for r in datasets.jsonl("registers-kanana")}
     results = {
         "version": __version__,
+        **provenance(),
+        "model_sha256": sha256(MODEL),
         "machine": f"{platform.machine()} / Python {platform.python_version()}",
         "injection": injection(lambda t: bool(full.run(t))),
         "injection_rules_only": injection(lambda t: bool(rules.run(t))),
+        "injection_buried": buried(full.run),
+        "injection_rules_only_buried": buried(rules.run),
         "kanana_safeguard_prompt_2.1b_registers": korean_registers(lambda r: kanana[r["id"], r["register"]]),
         "registers_either": korean_registers(lambda r: bool(full.run(r["text"])) or kanana[r["id"], r["register"]]),
         "pii": pii("pii-test"),

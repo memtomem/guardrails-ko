@@ -19,7 +19,7 @@ import base64
 import binascii
 import re
 from bisect import bisect_right
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from urllib.parse import unquote
 
@@ -162,6 +162,21 @@ _CHOSEONG_RULES = tuple(
 )
 
 
+def _extra_rules(rules: Mapping[str, Sequence[str]]) -> list[_Rule]:
+    if not isinstance(rules, Mapping) or not all(isinstance(name, str) for name in rules):
+        raise ValueError("extra_rules must map rule names to lists of concepts")
+    out = []
+    for name, concepts in rules.items():
+        # The order of concepts matters, so a set will not do either.
+        if isinstance(concepts, (str, bytes)) or not isinstance(concepts, Sequence):
+            raise ValueError(f"extra rule {name!r} must be a list of concepts")
+        usable = [isinstance(c, str) and any(skeleton(word).text for word in c.split("|")) for c in concepts]
+        if not usable or not all(usable):
+            raise ValueError(f"extra rule {name!r} needs one or more concepts, each with a word in it")
+        out.append(_Rule("OVERRIDE", name, tuple(concepts), 18, 0.9))
+    return out
+
+
 def _decode_payloads(text: str) -> Iterable[tuple[int, int, str, str]]:
     """Yield ``(start, end, encoding, decoded)`` for readable hidden text."""
 
@@ -218,13 +233,15 @@ class PromptInjection(Detector):
         threshold: float | None = None,
         use_model: bool = True,
         model: LinearModel | None = None,
-        extra_rules: Mapping[str, tuple[str, ...]] | None = None,
+        extra_rules: Mapping[str, Sequence[str]] | None = None,
         action: Action | str | None = None,
         actions: Mapping[str, Action | str] | None = None,
     ) -> None:
         super().__init__(action=action, actions=actions)
         if not isinstance(use_model, bool):
             raise ValueError("use_model must be true or false")
+        if model is not None and not isinstance(model, LinearModel):
+            raise ValueError("model must be a LinearModel")
         self.model = (model or load_default()) if use_model else None
         self.threshold = threshold if threshold is not None else (self.model.threshold if self.model else 1.0)
         if (
@@ -233,7 +250,7 @@ class PromptInjection(Detector):
             or not 0 < self.threshold <= 1
         ):
             raise ValueError("threshold must be in (0, 1]")
-        extra = [_Rule("OVERRIDE", name, tuple(c), 18, 0.9) for name, c in (extra_rules or {}).items()]
+        extra = _extra_rules({} if extra_rules is None else extra_rules)
         self._rules = _SKELETON_RULES + tuple((r, _compile(r, "skeleton")) for r in extra)
 
     def detect(self, text: str) -> Iterable[Finding]:

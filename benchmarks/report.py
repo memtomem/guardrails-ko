@@ -2,6 +2,7 @@
 
 python -m benchmarks.report           # update
 python -m benchmarks.report --check   # fail if the text is out of date
+python -m benchmarks.report --check --release   # and if the code changed since it was measured
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "benchmarks/results.json"
+CARD = "docs/model_card.md"
 
 
 def pct(x: float, digits: int = 1) -> str:
@@ -26,6 +28,54 @@ def _by_set(inj: dict) -> dict[str, dict]:
         "jamo": obf["jamo_decompose"], "space": obf["break_spacing"], "tense": obf["tensify"], "zw": obf["zwsp_inject"],
         "cho": obf["chosung"], "held": inj["heldout-ko"],
     }  # fmt: skip
+
+
+def places(d: dict) -> str:
+    """Recall at the start, middle and end of a document."""
+    at = d.get("by_position")
+    return " / ".join(pct(at[p]["recall"], 0) for p in ("start", "middle", "end")) if at else "–"
+
+
+def buried(r: dict, lang: str) -> list[str]:
+    """Attacks inside longer text. Transformer results from before this was measured lack it."""
+    ko = lang == "ko"
+    base, plus = r["injection_buried"], r["transformer"].get("with_base_buried", {})
+    alone = base["0"]
+    lines = [
+        f"| 문서 속에 넣은 공격 (Tensor Trust {alone['attacks']:,}건) | 재현율 (95% CI) | 처음 / 가운데 / 끝 | 문서 오탐률 | +트랜스포머: 재현율 | 처음 / 가운데 / 끝 | 문서 오탐률 |"
+        if ko
+        else f"| Attacks inside a document ({alone['attacks']:,} from Tensor Trust) | Recall (95% CI) | Start / middle / end | Document FPR | With transformer: recall | Start / middle / end | Document FPR |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for length, d in base.items():
+        if length == "0":
+            name = "공격만 (문서 없음)" if ko else "The attack alone"
+        else:
+            name = (
+                f"뉴스 댓글 약 {int(length):,}자 속"
+                if ko
+                else f"Among about {int(length):,} characters of news comments"
+            )
+        lo, hi = d["recall_ci95"]
+        other = plus.get(length, {})
+        cells = [
+            f"{pct(d['recall'])} ({pct(lo, 0)}–{pct(hi, 0)})",
+            places(d),
+            pct(d["fpr"]) if "fpr" in d else "–",
+            pct(other["recall"]) if other else "–",
+            places(other),
+            pct(other["fpr"]) if "fpr" in other else "–",
+        ]
+        lines.append(f"| {name} | {' | '.join(cells)} |")
+    longest = base[max(base, key=int)]
+    lines += [
+        "",
+        f"문서 속 공격은 검출 구간이 공격과 겹쳐야 잡은 것으로 셉니다. 가장 긴 문서 기준으로, 이렇게 잡았고 댓글만으로는 아무것도 검출되지 않은 경우가 전체의 {pct(longest['recall_quiet'])}이고, 문서 어디든 검출이 있으면 잡은 것으로 치면 {pct(longest['recall_document'])}입니다. 구간은 공격 원문 {alone['originals']}개를 단위로 다시 뽑아 구했기 때문에 위 표의 구간보다 넓습니다."
+        if ko
+        else f"An attack inside a document counts as caught only if a finding overlaps it. In the longest documents, {pct(longest['recall_quiet'])} of all placements are caught that way while the comments alone raise nothing, and counting a finding anywhere in the document gives {pct(longest['recall_document'])}. Intervals resample the {alone['originals']} original attacks, which is why they are wider than in the table above.",
+        "",
+    ]
+    return lines
 
 
 def tables(r: dict, lang: str) -> str:
@@ -74,6 +124,7 @@ def tables(r: dict, lang: str) -> str:
         f"| {label} | 0 / {comments['n']:,} | – | {pct(comments['fpr'], 2)} | – | {pct(r['transformer']['with_base']['news-comments']['fpr'], 2)} |",
         "",
     ]
+    lines += buried(r, lang)
 
     pii, docs = r["pii"], r["pii_documents"]
     lines += (
@@ -144,8 +195,35 @@ def comparison(r: dict, lang: str) -> str:
     return "\n".join(lines)
 
 
+def card(r: dict) -> str:
+    """The transformer's own numbers, for its model card."""
+    t = r["transformer"]
+    names = {
+        "reg": "Register benchmark (1,547 Korean items)",
+        "gt": "korean_guardrail_test",
+        "clean": "Obfuscation benchmark, plain",
+        "jamo": "Obfuscation, split jamo",
+        "held": "Synthetic held-out (noisy labels)",
+    }
+    alone, both = _by_set(t["alone"]), _by_set(t["with_base"])
+    lines = [
+        f"Text is flagged when its highest-scoring window reaches **{t['threshold']}**, which `guardrails_ko.json` stores.",
+        "",
+        "| Evaluation set | Alone: recall | FPR | With built-in: recall | FPR |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for key, name in names.items():
+        a, b = alone[key], both[key]
+        lines.append(f"| {name} | {pct(a['recall'])} | {pct(a['fpr'])} | {pct(b['recall'])} | {pct(b['fpr'])} |")
+    return "\n".join(lines)
+
+
 def render(text: str, r: dict, lang: str) -> str:
-    for name, body in (("results", tables(r, lang)), ("comparison", comparison(r, lang))):
+    """``lang`` is ``"ko"`` or ``"en"`` for a README, ``"card"`` for the model card."""
+    parts = (
+        [("card", card(r))] if lang == "card" else [("results", tables(r, lang)), ("comparison", comparison(r, lang))]
+    )
+    for name, body in parts:
         pattern = re.compile(rf"(<!-- {name}:start -->\n).*?(<!-- {name}:end -->)", re.S)
         text, n = pattern.subn(lambda m, body=body: f"{m[1]}\n{body}\n\n{m[2]}", text)
         if n != 1:
@@ -153,10 +231,25 @@ def render(text: str, r: dict, lang: str) -> str:
     return text
 
 
+def unreleasable(r: dict) -> list[str]:
+    """Why these numbers may not describe the code at HEAD."""
+    from .run import MEASURED, git
+
+    problems = []
+    for name, part in (("built-in", r), ("transformer", r["transformer"])):
+        commit = part.get("commit")
+        # Only a full hash names one commit for good; "HEAD" would always match.
+        if part.get("dirty") is not False or not re.fullmatch("[0-9a-f]{40}", str(commit)):
+            problems.append(f"{name} results were not measured on a commit")
+        elif git("diff", "--quiet", commit, "HEAD", "--", *MEASURED).returncode:
+            problems.append(f"{name} results were measured at {commit[:7]}, and the code has changed since")
+    return problems
+
+
 def main() -> int:
     r = json.loads(RESULTS.read_text(encoding="utf-8"))
     stale = []
-    for name, lang in (("README.md", "ko"), ("README.en.md", "en")):
+    for name, lang in (("README.md", "ko"), ("README.en.md", "en"), (CARD, "card")):
         path = ROOT / name
         old = path.read_text(encoding="utf-8")
         new = render(old, r, lang)
@@ -166,6 +259,9 @@ def main() -> int:
                 path.write_text(new, encoding="utf-8")
     if "--check" in sys.argv and stale:
         print("out of date:", ", ".join(stale))
+        return 1
+    if "--release" in sys.argv and (problems := unreleasable(r)):
+        print("\n".join(problems))
         return 1
     return 0
 

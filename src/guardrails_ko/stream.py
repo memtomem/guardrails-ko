@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import AsyncIterable, AsyncIterator, Iterable, Iterator, Mapping
 
 from .guard import KoreanGuard
-from .text import readable
+from .text import readable, skeleton
 from .types import Action, BlockedError, Finding, Result, restore
 
 _REACH = 120  # letters and digits; see Detector.streamable
@@ -23,6 +24,10 @@ class StreamGuard:
     Detectors that judge the text as a whole (injection, tone, language, length,
     and custom ones unless they set ``streamable``) make the guard hold
     everything until :meth:`close`.
+
+    ``result`` is set, and reported to the guard's ``on_result``, once: when the
+    stream is closed or blocked. A blocked result has no text, although what
+    came before the violation may already have been released.
     """
 
     def __init__(self, guard: KoreanGuard) -> None:
@@ -31,6 +36,9 @@ class StreamGuard:
         self.guard = guard
         self.incremental = all(d.streamable for d in guard.detectors)
         self.findings: list[Finding] = []
+        self.result: Result | None = None
+        self._out: list[str] = []
+        self._elapsed = 0.0
         self._text = ""
         self._new: list[str] = []
         self._length = 0
@@ -63,14 +71,32 @@ class StreamGuard:
         return self._advance(final=True)
 
     def _advance(self, *, final: bool) -> str:
+        started = time.perf_counter()
+        out, blocked = self._scan(final)
+        self._elapsed += (time.perf_counter() - started) * 1000
+        if blocked:
+            result = Result(Action.BLOCK, "", (*self.findings, *blocked), elapsed_ms=self._elapsed)
+            self._finish(result)
+            raise BlockedError(result, "output")
+        self._out.append(out)
+        if final:
+            action = max((f.action for f in self.findings), default=Action.ALLOW)
+            self._finish(Result(action, "".join(self._out), tuple(self.findings), elapsed_ms=self._elapsed))
+        return out
+
+    def _finish(self, result: Result) -> None:
+        self._closed = True
+        self.result = result
+        self.guard._report(result)
+
+    def _scan(self, final: bool) -> tuple[str, list[Finding]]:
+        """Text that became safe, or the new findings if one of them blocks."""
         text = self._text = self._text + "".join(self._new)
         self._new.clear()
         cut = len(text) if final else _space_before(text, _REACH)
         if cut <= self._released and not final:
-            return ""
+            return "", []
         findings = self.guard.find(text)
-        if blocked := [f for f in findings if f.action is Action.BLOCK]:
-            raise self._block(blocked)
         # Retreat to the start of the run of overlapping findings around the cut.
         run_start = run_end = -1
         for f in findings:  # sorted by start
@@ -81,36 +107,41 @@ class StreamGuard:
             run_end = max(run_end, f.end)
         if run_end > cut:
             cut = run_start
-        if cut <= self._released:
-            return ""
+        # A block counts once later text cannot undo it, as "9" undoes a number just
+        # completed. Until then the text before it may go out, and it may not.
+        broken = "DETECTOR_ERROR"
+        if blocked := [
+            f for f in findings if f.action is Action.BLOCK and (final or f.start < cut or f.type == broken)
+        ]:
+            settled = [f for f in findings if self._released <= f.start and (final or f.start < cut)]
+            return "", sorted({*settled, *blocked}, key=lambda f: (f.start, f.end))
+        if cut <= self._released and not final:
+            return "", []
         start, self._released = self._released, cut
-        ready = [f for f in findings if start <= f.start and f.end <= cut]
+        # An empty finding right at the cut is left for the next scan to record.
+        ready = [f for f in findings if start <= f.start and f.end <= cut and (final or f.start < cut)]
         self.findings += ready
         written = self.guard.replacements(text, ready)
         if written is None:
-            raise self._block([Finding("guard", "DETECTOR_ERROR", 0, len(text), 1.0, "가림 처리 오류", Action.BLOCK)])
+            return "", [Finding("guard", "DETECTOR_ERROR", 0, len(text), 1.0, "가림 처리 오류", Action.BLOCK)]
         out: list[str] = []
         for mask_start, mask_end, replacement in written[0]:
             out += (text[start:mask_start], replacement)
             start = mask_end
-        return "".join(out) + text[start:cut]
-
-    def _block(self, findings: list[Finding]) -> BlockedError:
-        self._closed = True
-        return BlockedError(Result(Action.BLOCK, "", tuple(findings)), "output")
+        return "".join(out) + text[start:cut], []
 
 
 def _space_before(text: str, count: int) -> int:
     """Index of the last space with at least ``count`` letters after it, or -1.
 
-    Letters are counted as detectors see them: Hangul fillers and other invisible
-    characters are letters to ``str.isalnum`` but vanish from the readable view.
+    Letters are counted as detectors see them: Hangul fillers, archaic jamo and
+    the like are letters to ``str.isalnum`` but vanish from one view or another.
     """
     view = readable(text)
     for i in range(len(view.text) - 1, -1, -1):
         c = view.text[i]
         if c.isalnum():
-            count -= 1
+            count -= bool(skeleton(c, lax=False).text)
         elif count <= 0 and c in " \n":
             return view.index[i]
     return -1
