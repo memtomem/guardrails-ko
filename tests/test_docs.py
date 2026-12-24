@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -151,7 +152,8 @@ def test_example_runs():
         [sys.executable, ROOT / "examples/chat.py"],
         capture_output=True,
         check=True,
-        env={"PYTHONIOENCODING": "utf-8", "PATH": ""},
+        # Windows needs SYSTEMROOT to start Python at all.
+        env={"PYTHONIOENCODING": "utf-8", "PATH": "", "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")},
     )
     out = done.stdout.decode("utf-8")
     assert "<PHONE_1>이에요" in out and "010-1234-5678로 연락드리겠습니다" in out

@@ -206,9 +206,9 @@ def test_cost_is_linear(make):
     def cost(n):
         text, best = make(n), 9.0
         for _ in range(3):
-            start = time.process_time()
+            start = time.perf_counter()
             guard.check(text)
-            best = min(best, time.process_time() - start)
+            best = min(best, time.perf_counter() - start)
         return best
 
     assert cost(8_000) < 7 * cost(2_000)
@@ -252,9 +252,9 @@ def test_check_parts_cost_is_linear():
 
     def cost(n):
         def once():
-            start = time.process_time()
+            start = time.perf_counter()
             guard.check_parts(["010-1234", "-5678 "] * n)
-            return time.process_time() - start
+            return time.perf_counter() - start
 
         return min(once() for _ in range(3))
 
@@ -326,9 +326,9 @@ def test_chained_findings_stream_in_linear_time():
 
     def cost(n):
         def once():
-            start = time.process_time()
+            start = time.perf_counter()
             list(guard_stream(guard, ["ab " * n]))
-            return time.process_time() - start
+            return time.perf_counter() - start
 
         return min(once() for _ in range(3))
 
