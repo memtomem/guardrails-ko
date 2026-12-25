@@ -20,9 +20,10 @@ own data before upgrading. Options and output fields stay the same.
 
 ### Known issues
 
-- Most Korean technical documents are flagged as injection, and blocked by
-  default: 397 of 521 pages (76.2%) of the Korean Kubernetes documentation. 1.0.0
-  does the same (394). Measure on your own documents before filtering them.
+- Harmless documents can be flagged as injection, and so blocked by default, far
+  more often than the news comments in the benchmark: 397 of 521 pages (76.2%) of
+  the Korean Kubernetes documentation, assumed to hold no attack. 1.0.0 flags 394.
+  Measure on your own documents before filtering them.
 
 ### Fixed
 
