@@ -18,6 +18,12 @@ own data before upgrading. Options and output fields stay the same.
 - The model file is now format 2, which lists the shorter windows. Format 1 files
   still load.
 
+### Known issues
+
+- Most Korean technical documents are flagged as injection, and blocked by
+  default: 397 of 521 pages (76.2%) of the Korean Kubernetes documentation. 1.0.0
+  does the same (394). Measure on your own documents before filtering them.
+
 ### Fixed
 
 - A model file with a malformed header is refused with a `ValueError` when it is

@@ -141,6 +141,20 @@ documents = [c.text for c in checked if c.allowed]  # 원문 d가 아니라 가�
 
 문서 속에 섞인 공격은 따로 들어온 공격보다 덜 잡힙니다. 뉴스 댓글 사이에 넣어 재면 기본 검출기는 70% 안팎, 트랜스포머를 더하면 85% 안팎을 잡습니다([README의 표](../README.md#성능)). 이 검사는 보조 수단으로 두고, 문서를 읽는 모델에는 필요한 권한만 주고 되돌릴 수 없는 동작에는 사람의 승인을 두세요.
 
+정상 문서도 많이 걸립니다. 특히 한국어 기술 문서가 그렇습니다. Kubernetes 한국어 문서 521건을 기본 검출기로 검사하면 397건(76.2%)이 차단되고, 8,000자가 넘는 115건은 모두 차단됩니다. README의 문서 오탐률은 뉴스 댓글로 잰 값이라 이런 글에는 맞지 않습니다. 임계값을 0.99로 올려도 네 건에 한 건은 걸리므로, 먼저 실제 문서로 차단되는 비율을 재 보세요.
+
+비율이 너무 높으면 규칙에 걸린 문서만 차단하고, 모델의 판정은 경고로 남길 수 있습니다.
+
+```python
+from guardrails_ko import PII, KoreanGuard, PromptInjection, Secrets
+
+model = PromptInjection(action="warn")
+model.name = "prompt_injection_model"
+for_documents = KoreanGuard([PromptInjection(use_model=False), model, PII(mask_style="token"), Secrets()])
+```
+
+이 구성은 같은 521건 중 5건만 차단합니다. 대신 규칙에 없는 표현의 공격은 경고만 남기고 모델까지 갑니다. 경고는 `Result.findings`에서 확인하세요.
+
 ## 더 강한 인젝션 탐지
 
 기본 검출기는 낯선 표현에 약합니다. PyTorch를 쓸 수 있다면(`pip install ".[hf]"`) 더 큰 모델을 함께 돌릴 수 있습니다. 구성별 재현율과 오탐률은 [README의 비교표](../README.md#대형-모델과-비교)에 있습니다.
