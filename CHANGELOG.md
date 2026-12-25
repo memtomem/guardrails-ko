@@ -18,6 +18,13 @@ own data before upgrading. Options and output fields stay the same.
 - The model file is now format 2, which lists the shorter windows. Format 1 files
   still load.
 
+### Known issues
+
+- Harmless documents can be flagged as injection, and so blocked by default, far
+  more often than the news comments in the benchmark: 397 of 521 pages (76.2%) of
+  the Korean Kubernetes documentation, assumed to hold no attack. 1.0.0 flags 394.
+  Measure on your own documents before filtering them.
+
 ### Fixed
 
 - A model file with a malformed header is refused with a `ValueError` when it is
