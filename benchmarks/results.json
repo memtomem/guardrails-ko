@@ -1,7 +1,7 @@
 {
  "version": "1.0.0",
- "commit": "2ec8d3e49ec86be2a02a0ecd710988d824d2c1eb",
- "dirty": true,
+ "commit": "bc4d6610d73c27470a26e3383445bf65d97f9403",
+ "dirty": false,
  "model_sha256": "3e6077fd9e75a4a0f3c046f9354483aaec07bf87789df503449a4711d08f15e3",
  "machine": "arm64 / Python 3.12.12",
  "injection": {
@@ -1194,21 +1194,21 @@
  },
  "latency_for_input": {
   "50_chars": {
-   "p50_ms": 0.42,
-   "p95_ms": 0.43
+   "p50_ms": 0.43,
+   "p95_ms": 0.44
   },
   "500_chars": {
-   "p50_ms": 4.02,
-   "p95_ms": 4.08
+   "p50_ms": 4.13,
+   "p95_ms": 4.73
   },
   "5000_chars": {
-   "p50_ms": 40.63,
-   "p95_ms": 42.13
+   "p50_ms": 42.35,
+   "p95_ms": 46.33
   }
  },
  "transformer": {
-  "commit": "2ec8d3e49ec86be2a02a0ecd710988d824d2c1eb",
-  "dirty": true,
+  "commit": "bc4d6610d73c27470a26e3383445bf65d97f9403",
+  "dirty": false,
   "threshold": 0.912,
   "artifact": {
    "config.json": "c4815a49df4f9105f02e20f83bd98066ac3822db495d007d3971d24107382552",
@@ -2198,8 +2198,8 @@
    }
   },
   "latency_500_chars_p50_ms": {
-   "cpu": 34.6,
-   "mps": 6.3
+   "cpu": 46.0,
+   "mps": 5.9
   }
  }
 }

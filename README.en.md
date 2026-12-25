@@ -78,7 +78,7 @@ An attack inside a document counts as caught only if a finding overlaps it. In t
 | VEHICLE | 100.0% (30) | – |
 
 Profanity (K-MHaS test, n=15,043): recall 62.9%, precision 91.7%, taking as negatives only comments labelled free of hate. Counting every comment of another hate type as a negative too, precision is 53.9% (n=21,939).
-Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.42 ms, 500 chars 4.02 ms, 5,000 chars 40.63 ms.
+Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.43 ms, 500 chars 4.13 ms, 5,000 chars 42.35 ms.
 
 <!-- results:end -->
 
@@ -100,7 +100,7 @@ Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.42 ms, 
 | Built in or Kanana | 81.3% | 99.3% | 1.9% | 0.886 |
 | Any of the three | 84.0% | 100.0% | 3.8% | 0.890 |
 
-Transformer latency for 500 characters (p50): CPU 34.6ms, MPS 6.3ms.
+Transformer latency for 500 characters (p50): CPU 46.0ms, MPS 5.9ms.
 
 <!-- comparison:end -->
 
