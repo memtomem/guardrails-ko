@@ -1,6 +1,7 @@
 """Pinned public datasets used for training and evaluation.
 
 Files are fetched by commit, cached under ``.data/`` and never redistributed.
+So are whole directories of documents, which take ``git`` to fetch.
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ import hashlib
 import json
 import os
 import random
+import subprocess
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -54,6 +57,16 @@ FILES = {
 }  # fmt: skip
 
 
+TREES = {
+    # name: (repository, commit, directory, license)
+    "kubernetes-ko": (
+        "https://github.com/kubernetes/website",
+        "7420e6bb42351bac86b577b41cf0aa54e28a4e1a",
+        "content/ko",
+        "CC-BY-4.0",
+    ),
+}
+
 KMHAS_LABELS = ("origin", "physical", "politics", "profanity", "age", "gender", "race", "religion", "not_hate")
 
 
@@ -67,6 +80,38 @@ def path(name: str) -> Path:
         urllib.request.urlretrieve(url, partial)
         partial.replace(target)
     return target
+
+
+def tree(name: str) -> Path:
+    """A directory of a repository as it was at its pinned commit.
+
+    Hundreds of pages are too many to ask for one address at a time. This asks
+    ``git``, 2.30 or later, for the one commit and a sparse checkout of the
+    directory.
+    """
+    url, commit, directory, _ = TREES[name]
+    pin = hashlib.sha256(" ".join((url, commit, directory)).encode()).hexdigest()[:8]
+    target = CACHE / f"{name}-{pin}"
+    if not target.exists():
+        # A hook, or whoever called, may have pointed git at a repository of theirs.
+        named = subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True, text=True)
+        env = {k: v for k, v in os.environ.items() if k not in named.stdout.split()}
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=f"{target.name}.", dir=CACHE, ignore_cleanup_errors=True) as place:
+            partial = Path(place) / "checkout"
+            partial.mkdir()
+            for command in (
+                ("init", "--quiet"),
+                ("remote", "add", "origin", url),
+                ("sparse-checkout", "set", directory),
+                ("fetch", "--quiet", "--depth", "1", "--filter=blob:none", "origin", commit),
+                ("checkout", "--quiet", "FETCH_HEAD"),
+            ):
+                subprocess.run(["git", "-C", str(partial), *command], check=True, env=env)
+            if not (partial / directory).is_dir():
+                raise FileNotFoundError(f"{url} has no {directory} at {commit}")
+            partial.replace(target)
+    return target / directory
 
 
 def jsonl(name: str) -> list[dict]:

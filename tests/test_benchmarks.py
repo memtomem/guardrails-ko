@@ -1,8 +1,12 @@
 import random
+import re
+import shutil
+import subprocess
+import sys
 
 import pytest
 
-from benchmarks import run
+from benchmarks import datasets, report, run
 from guardrails_ko import Finding
 
 # Each attack with the original it was rewritten from.
@@ -136,3 +140,195 @@ def test_one_attack_goes_into_the_same_comments_at_each_position_and_another_int
 def test_buried_is_reproducible():
     assert run.buried(on_the_attack, ATTACKS, COMMENTS) == run.buried(on_the_attack, ATTACKS, COMMENTS)
     assert run.buried(first_line, ATTACKS, COMMENTS) == run.buried(first_line, ATTACKS, COMMENTS)
+
+
+BODY = "파드는 쿠버네티스에서 만들고 관리할 수 있는 가장 작은 배포 단위이다. " * 8
+
+
+@pytest.mark.parametrize(
+    "front",
+    [
+        "---\ntitle: 파드\nweight: 10\n---\n",
+        "---\n# reviewers:\n# - someone\ntitle: 파드\n---\n",
+        "---\ntitle: 파드\n---  \n",
+    ],
+)
+def test_a_page_is_its_body_without_the_front_matter(front):
+    assert run.page(f"{front}\n{BODY}\n---\n끝.\n") == f"{BODY}\n---\n끝."  # only the block at the top goes
+    assert run.page(BODY) == BODY.strip()
+
+
+@pytest.mark.parametrize("first", [BODY, f"# 파드 만들기\n\n{BODY}", f"참고: {BODY}"])
+def test_what_stands_between_two_rules_is_not_front_matter(first):
+    page = f"---\n{first}\n---\n끝."
+    assert run.page(page) == page
+
+
+def test_front_matter_with_nothing_after_it_is_not_a_document():
+    assert run.page("---\n" + "description: 파드를 설명하는 긴 문서이다.\n" * 20 + "---") is None  # however long
+
+
+def test_short_pages_and_pages_with_little_korean_are_not_documents():
+    assert run.page("가" * 200) == "가" * 200
+    assert run.page("가" * 199) is None
+    assert run.page("  " + "가" * 199 + "\n\n") is None  # the space around a body is not part of it
+    assert run.page("가" * 20 + "a" * 180) is not None  # a tenth of it is Hangul
+    assert run.page("가" * 19 + "a" * 181) is None
+
+
+def test_pages_that_read_the_same_are_one_document(tmp_path, monkeypatch):
+    dated = BODY + "2024년 3월에 고쳤다."
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs/a.md").write_bytes(f"---\r\ntitle: a\r\n---\r\n{BODY}".encode())
+    (tmp_path / "docs/b.md").write_text(BODY.replace(" ", "\n"), encoding="utf-8")  # the same letters, spaced otherwise
+    (tmp_path / "c.md").write_text(dated, encoding="utf-8")
+    (tmp_path / "docs/d.md").write_text(dated.replace("2024년 3월", "2025년 11월"), encoding="utf-8")  # other digits
+    (tmp_path / "short.md").write_text("짧은 글", encoding="utf-8")
+    (tmp_path / "notes.txt").write_text(BODY, encoding="utf-8")
+    (tmp_path / "LOUD.MD").write_text(BODY + "확장자가 대문자다.", encoding="utf-8")
+    monkeypatch.setattr(datasets, "tree", lambda name: tmp_path)
+    assert run.pages("any") == (5, [dated, BODY.strip()])
+
+
+def test_documents_counts_what_is_flagged_in_each_source():
+    bodies = ["가" * 300, "나" * 100, "다" * 200, "라" * 400]
+
+    def measure(flag, bodies=bodies):
+        return run.documents(flag, {"kubernetes-ko": (5, bodies)})["kubernetes-ko"]
+
+    row = measure(lambda text: "가" in text)
+    fingerprint = row.pop("sha256")
+    # The median is the lower of the two middle lengths, 200 and 300.
+    assert row == {"status": "development", "files": 5, "n": 4, "median_chars": 200, "flagged": 1, "rate": 0.25}
+    assert len(fingerprint) == 64 and measure(lambda text: True)["sha256"] == fingerprint
+    assert measure(lambda text: True, bodies[:-1])["sha256"] != fingerprint
+    assert measure(lambda text: True, ["가나", "다"])["sha256"] != measure(lambda text: True, ["가", "나다"])["sha256"]
+    given = []
+    measure(lambda text: given.append(text) or False)
+    assert given == bodies  # each document once, to every detector alike
+
+
+def test_a_source_without_documents_is_an_error_that_names_it(tmp_path, monkeypatch):
+    (tmp_path / "short.md").write_text("짧은 글", encoding="utf-8")
+    monkeypatch.setattr(datasets, "tree", lambda name: tmp_path)
+    with pytest.raises(ValueError, match="kubernetes-ko: none of its 1 files"):
+        run.document_sources()
+
+
+def test_every_source_of_documents_is_pinned_and_has_a_name(monkeypatch):
+    assert run.DOCUMENT_SOURCES
+    for name, status in run.DOCUMENT_SOURCES.items():
+        _, commit, _, licence = datasets.TREES[name]
+        assert re.fullmatch("[0-9a-f]{40}", commit) and licence
+        assert name in report.SOURCES and status in report.STATUS
+    monkeypatch.setattr(run, "pages", lambda name: (1, [name]))
+    assert run.document_sources() == {name: (1, [name]) for name in run.DOCUMENT_SOURCES}
+
+
+def test_a_source_that_cannot_be_had_stops_the_run_before_anything_is_measured(monkeypatch, tmp_path):
+    def unavailable():
+        raise RuntimeError("no git here")
+
+    def measured(*args, **kwargs):
+        raise AssertionError("something was measured or downloaded first")
+
+    monkeypatch.setattr(run, "document_sources", unavailable)
+    for name in ("injection", "buried", "pii", "pii_documents", "profanity", "latency"):
+        monkeypatch.setattr(run, name, measured)
+    monkeypatch.setattr(datasets, "jsonl", measured)
+    monkeypatch.setattr(sys, "argv", ["run", "--out", str(tmp_path / "results.json")])
+    with pytest.raises(RuntimeError, match="no git here"):
+        run.main()
+    assert not (tmp_path / "results.json").exists()
+
+
+@pytest.fixture
+def origin(tmp_path, monkeypatch):
+    """A repository whose one page changed after the commit that is pinned.
+
+    Git is kept from this machine's settings, and from any repository the
+    environment names, as it does inside a hook.
+    """
+    version = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout if shutil.which("git") else ""
+    if tuple(map(int, re.findall(r"\d+", version)[:2])) < (2, 30):
+        pytest.skip("needs git 2.30 or later")
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text(
+        "[safe]\n\tdirectory = *\n[user]\n\tname = test\n\temail = test@example.com\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for variable in ("GIT_CONFIG_GLOBAL", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(variable, raising=False)
+    named = subprocess.run(["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True, text=True)
+    for variable in named.stdout.split():
+        monkeypatch.delenv(variable, raising=False)
+    path = tmp_path / "origin"
+    (path / "content/ko").mkdir(parents=True)
+    (path / "static").mkdir()
+    (path / "content/ko/page.md").write_text("처음", encoding="utf-8")
+    (path / "static/large.bin").write_text("x", encoding="utf-8")
+
+    def git(*args):
+        done = subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    git("init", "--quiet")
+    # What a hosting service allows: a commit asked for by its hash, and files left behind.
+    git("config", "uploadpack.allowAnySHA1InWant", "true")
+    git("config", "uploadpack.allowFilter", "true")
+    git("add", ".")
+    git("commit", "--quiet", "--message", "first")
+    pinned = git("rev-parse", "HEAD")
+    (path / "content/ko/page.md").write_text("나중", encoding="utf-8")
+    git("commit", "--quiet", "--all", "--message", "second")
+    monkeypatch.setattr(datasets, "CACHE", tmp_path / "cache")
+    monkeypatch.setitem(datasets.TREES, "fixture", (str(path), pinned, "content/ko", "CC0-1.0"))
+    return path, pinned
+
+
+def test_a_tree_is_one_directory_as_it_was_at_the_pinned_commit(origin, tmp_path, monkeypatch):
+    found = datasets.tree("fixture")
+    assert (found / "page.md").read_text(encoding="utf-8") == "처음"
+    assert not (found.parent.parent / "static").exists()
+    assert [entry.name for entry in (tmp_path / "cache").iterdir()] == [found.parent.parent.name]
+
+    def fetched_again(*args, **kwargs):
+        raise AssertionError("fetched again")
+
+    monkeypatch.setattr(subprocess, "run", fetched_again)
+    assert datasets.tree("fixture") == found
+
+
+def test_fetching_does_not_touch_a_repository_the_environment_names(origin, tmp_path, monkeypatch):
+    decoy = tmp_path / "decoy"
+    subprocess.run(["git", "init", "--quiet", str(decoy)], check=True)
+    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(decoy))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(decoy / ".git/index"))
+    found = datasets.tree("fixture")
+    assert (found / "page.md").read_text(encoding="utf-8") == "처음"
+    # Asked with those variables still set, so it is the decoy that answers.
+    remotes = subprocess.run(["git", "remote"], check=True, capture_output=True, text=True).stdout
+    assert remotes == "" and [entry.name for entry in decoy.iterdir()] == [".git"]
+    assert not (decoy / ".git/index").exists()
+
+
+def test_another_directory_of_the_same_commit_is_fetched_for_itself(origin, monkeypatch):
+    path, pinned = origin
+    first = datasets.tree("fixture")
+    monkeypatch.setitem(datasets.TREES, "fixture", (str(path), pinned, "static", "CC0-1.0"))
+    second = datasets.tree("fixture")
+    assert (second / "large.bin").exists() and second.parent != first.parent.parent
+
+
+def test_a_fetch_that_fails_leaves_nothing_behind(origin, tmp_path, monkeypatch):
+    path, pinned = origin
+    monkeypatch.setitem(datasets.TREES, "fixture", (str(path), "0" * 40, "content/ko", "CC0-1.0"))
+    with pytest.raises(subprocess.CalledProcessError):
+        datasets.tree("fixture")
+    monkeypatch.setitem(datasets.TREES, "fixture", (str(path), pinned, "no/such/directory", "CC0-1.0"))
+    with pytest.raises(FileNotFoundError, match="has no no/such/directory at"):
+        datasets.tree("fixture")
+    assert list((tmp_path / "cache").iterdir()) == []
