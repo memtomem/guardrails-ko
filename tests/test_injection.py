@@ -10,6 +10,7 @@ from hypothesis import strategies as st
 from guardrails_ko import Action, Finding, PromptInjection
 from guardrails_ko.model import LinearModel, dump, load_default, loads
 from guardrails_ko.text import skeleton
+from guardrails_ko.types import merge_overlaps
 from training.obfuscate import obfuscate
 
 rules = PromptInjection(use_model=False)
@@ -329,25 +330,53 @@ def test_a_model_window_that_reaches_a_rule_does_not_take_its_neighbour_along():
     assert [f.type for f in detector.settle([bridge, found("MODEL", 440, 600), rule])] == ["OVERRIDE"]
 
 
-def test_windows_of_one_payload_do_not_each_look_through_its_rules():
-    def found(kind, start, end):
-        return Finding("prompt_injection", kind, start, end, 0.95, "", action=Action.MASK)
+def _found(kind, start, end, action=Action.MASK):
+    return Finding("prompt_injection", kind, start, end, 0.95, "", action=action)
 
-    # What a long encoded payload gives: its decoded windows all have its span,
-    # and rules match all along the encoded text itself.
+
+def _kept_by_looking_at_every_rule(findings):
+    """The model's windows that no rule explains, the slow and obvious way."""
+    # Rules that overlap count as one, with the strictest action among them.
+    named = merge_overlaps(f for f in findings if f.type != "MODEL")
+    return [
+        f
+        for f in findings
+        if f.type == "MODEL" and not any(n.start < f.end and f.start < n.end and n.action >= f.action for n in named)
+    ]
+
+
+_spans = st.tuples(st.integers(0, 60), st.integers(1, 25)).map(lambda p: (p[0], p[0] + p[1]))
+_some = st.lists(st.tuples(st.sampled_from(["MODEL", "OVERRIDE", "JAILBREAK"]), _spans, st.sampled_from(list(Action))))
+
+
+@settings(max_examples=500, deadline=None)
+@given(_some)
+def test_settling_agrees_with_looking_at_every_rule(made):
+    findings = [_found(kind, *span, action) for kind, span, action in made]
+    settled = PromptInjection(action="mask").settle(findings)
+    kept = _kept_by_looking_at_every_rule(findings)
+    covered = [any(f.start <= at < f.end for f in kept) for at in range(90)]
+    assert [any(f.type == "MODEL" and f.start <= at < f.end for f in settled) for at in range(90)] == covered
+
+
+@pytest.mark.parametrize("shared", [True, False])
+def test_settling_does_not_look_through_the_rules_for_every_window(shared):
+    # Many rules under many windows. A long encoded payload gives windows that
+    # all have its span; a model with a long window gives ones that differ.
     size = 20_000
-    rules_inside = [found("OVERRIDE", 4 * i, 4 * i + 2) for i in range(size)]
-    windows = [found("MODEL", 0, 4 * size) for _ in range(size // 4)]
+    rules_inside = [_found("OVERRIDE", 4 * i, 4 * i + 2) for i in range(size)]
+    spans = [(0, 4 * size)] * (size // 4) if shared else [(4 * i, 4 * i + 2 * size) for i in range(size // 2)]
+    windows = [_found("MODEL", *span) for span in spans]
     detector = PromptInjection(action="mask")
     start = time.process_time()
     settled = detector.settle(windows + rules_inside)
-    assert time.process_time() - start < 1  # about 9 s when every window looked again
+    # Tens of milliseconds; several seconds when each window looked through its rules.
+    assert time.process_time() - start < 3
     assert settled == rules_inside
-    # A window is still kept where the rules ask for less than it does.
+    # Windows are still kept where the rules ask for less than they do.
     lenient = [replace(f, action=Action.WARN) for f in rules_inside]
-    assert [(f.type, f.start, f.end) for f in detector.settle(windows + lenient) if f.type == "MODEL"] == [
-        ("MODEL", 0, 4 * size)
-    ]
+    kept = [(f.start, f.end) for f in detector.settle(windows + lenient) if f.type == "MODEL"]
+    assert kept == [(0, max(end for _, end in spans))]
 
 
 @pytest.mark.parametrize("version", [True, False, "2", 2.0, 3, None, [2]])

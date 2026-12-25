@@ -18,9 +18,10 @@ from __future__ import annotations
 import base64
 import binascii
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import accumulate
 from urllib.parse import unquote
 
 from ..model import LinearModel, load_default
@@ -284,23 +285,17 @@ class PromptInjection(Detector):
         a neighbour that does not.
         """
         named = merge_overlaps(f for f in findings if f.type != "MODEL")
-        ends = [f.end for f in named]
+        starts, ends = [f.start for f in named], [f.end for f in named]
+        # Fused rules lie apart and in order, so those a window reaches are a
+        # run of them. Counting each action up to every place tells what a run
+        # holds from its two ends, however long it is.
+        upto = {a: [0, *accumulate(f.action == a for f in named)] for a in Action}
         kept = []
-        # Every window of a decoded payload has the payload's span, and the
-        # rules inside it are looked through once for all of them.
-        asked: dict[tuple[int, int], Action | None] = {}
         for f in findings:
             if f.type != "MODEL":
                 continue
-            if (f.start, f.end) not in asked:
-                at = bisect_right(ends, f.start)
-                strictest = None
-                while at < len(named) and named[at].start < f.end:
-                    strictest = max(strictest or named[at].action, named[at].action)
-                    at += 1
-                asked[f.start, f.end] = strictest
-            strictest = asked[f.start, f.end]
-            if strictest is None or strictest < f.action:
+            lo, hi = bisect_right(ends, f.start), bisect_left(starts, f.end)
+            if not any(upto[a][hi] > upto[a][lo] for a in Action if a >= f.action):
                 kept.append(f)
         return sorted(named + merge_overlaps(kept), key=lambda f: (f.start, f.end))
 
