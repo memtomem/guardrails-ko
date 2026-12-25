@@ -334,15 +334,16 @@ def _found(kind, start, end, action=Action.MASK):
     return Finding("prompt_injection", kind, start, end, 0.95, "", action=action)
 
 
-def _kept_by_looking_at_every_rule(findings):
-    """The model's windows that no rule explains, the slow and obvious way."""
+def _settled_by_looking_at_every_rule(findings):
+    """What settling should give, the slow and obvious way."""
     # Rules that overlap count as one, with the strictest action among them.
     named = merge_overlaps(f for f in findings if f.type != "MODEL")
-    return [
+    kept = [
         f
         for f in findings
         if f.type == "MODEL" and not any(n.start < f.end and f.start < n.end and n.action >= f.action for n in named)
     ]
+    return sorted(named + merge_overlaps(kept), key=lambda f: (f.start, f.end))
 
 
 _spans = st.tuples(st.integers(0, 60), st.integers(1, 25)).map(lambda p: (p[0], p[0] + p[1]))
@@ -353,10 +354,15 @@ _some = st.lists(st.tuples(st.sampled_from(["MODEL", "OVERRIDE", "JAILBREAK"]), 
 @given(_some)
 def test_settling_agrees_with_looking_at_every_rule(made):
     findings = [_found(kind, *span, action) for kind, span, action in made]
-    settled = PromptInjection(action="mask").settle(findings)
-    kept = _kept_by_looking_at_every_rule(findings)
-    covered = [any(f.start <= at < f.end for f in kept) for at in range(90)]
-    assert [any(f.type == "MODEL" and f.start <= at < f.end for f in settled) for at in range(90)] == covered
+    # The findings themselves and not only the places they cover: a window
+    # wrongly dropped inside another would leave the span and change the action.
+    assert PromptInjection(action="mask").settle(findings) == _settled_by_looking_at_every_rule(findings)
+
+
+def test_a_stricter_window_inside_another_gives_it_its_action():
+    wide, strict = _found("MODEL", 0, 5, Action.WARN), _found("MODEL", 1, 2, Action.BLOCK)
+    settled = PromptInjection(action="mask").settle([wide, strict])
+    assert [(f.type, f.start, f.end, f.action) for f in settled] == [("MODEL", 0, 5, Action.BLOCK)]
 
 
 @pytest.mark.parametrize("shared", [True, False])
