@@ -161,15 +161,28 @@ def dump(model: LinearModel) -> bytes:
     return json.dumps(header).encode() + b"\n" + model.weights
 
 
+def _finite(value: object) -> bool:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # a whole number no float can hold
+        return False
+
+
 def loads(data: bytes) -> LinearModel:
+    """Read a model file. Whatever is wrong with it raises ``ValueError``."""
     header_line, _, weights = data.partition(b"\n")
-    h = json.loads(header_line)
+    try:
+        h = json.loads(header_line)
+    except RecursionError:
+        raise ValueError("the model file's header is nested too deeply") from None
     # Format 1 has no shorter windows. A reader of that time must not take a
     # threshold chosen with them, hence the new number.
     # The number itself, and not `true`, which Python counts as 1: read as
     # format 1, such a file would lose its shorter windows without a word.
     known = isinstance(h, dict) and type(h.get("format")) is int and h["format"] in (1, 2)
-    if not known or h.get("buckets") != len(weights):
+    if not known or not weights or type(h.get("buckets")) is not int or h["buckets"] != len(weights):
         raise ValueError("not a guardrails-ko model file, or it is truncated")
     finer: tuple[int, ...] = ()
     if h["format"] == 2:
@@ -178,16 +191,28 @@ def loads(data: bytes) -> LinearModel:
         finer = tuple(h["finer"])
     if missing := [k for k in ("scale", "bias", "orders", "threshold", "window", "stride") if k not in h]:
         raise ValueError(f"the model file's header lacks {', '.join(missing)}")
-    return LinearModel(
+    if wrong := [k for k in ("scale", "bias", "threshold") if not _finite(h[k])]:
+        raise ValueError(f"the model file's {', '.join(wrong)} must be finite numbers")
+    if not 0 < h["threshold"] <= 1:
+        raise ValueError("the model file's threshold must be in (0, 1]")
+    # Without a usable length there are no n-grams, and nothing would be found.
+    orders = h["orders"]
+    if not isinstance(orders, list) or not orders or not all(type(n) is int and n > 0 for n in orders):
+        raise ValueError("the model file's orders must be a list of whole numbers from 1")
+    model = LinearModel(
         weights=weights,
-        scale=h["scale"],
-        bias=h["bias"],
-        orders=tuple(h["orders"]),
+        # As floats, which overflow to infinity where whole numbers raise.
+        scale=float(h["scale"]),
+        bias=float(h["bias"]),
+        orders=tuple(orders),
         threshold=h["threshold"],
         window=h["window"],
         stride=h["stride"],
         finer=finer,
     )
+    if max(orders) > model.window:
+        raise ValueError("the model file's orders must fit in its window")
+    return model
 
 
 @lru_cache(maxsize=1)

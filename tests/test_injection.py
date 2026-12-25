@@ -1,5 +1,6 @@
 import base64
 import json
+import math
 import time
 from dataclasses import replace
 
@@ -7,7 +8,7 @@ import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
 
-from guardrails_ko import Action, Finding, PromptInjection
+from guardrails_ko import Action, BlockedError, Finding, KoreanGuard, PromptInjection, StreamGuard
 from guardrails_ko.model import LinearModel, dump, load_default, loads
 from guardrails_ko.text import skeleton
 from guardrails_ko.types import merge_overlaps
@@ -150,6 +151,23 @@ def test_the_model_finds_an_attack_among_other_sentences(at, found):
     # The longest window alone holds too much else to notice.
     whole_windows_only = PromptInjection(model=replace(load_default(), finer=()))
     assert whole_windows_only.run(text) == []
+
+
+@pytest.mark.parametrize("action", ["warn", "block"])
+@pytest.mark.parametrize("size", [1, 7, 10_000])
+def test_a_closed_stream_finds_what_only_a_shorter_window_shows(action, size):
+    text, _, _ = inside_the_report(UNNAMED, 9)
+    g = KoreanGuard([PromptInjection(action=action)])
+    checked, stream = g.check(text), StreamGuard(g)
+    assert [(f.rule, f.start, f.end) for f in checked.findings] == [("linear-model", 308, 395)]
+    assert all(stream.feed(text[i : i + size]) == "" for i in range(0, len(text), size))
+    if action == "block":
+        with pytest.raises(BlockedError):
+            stream.close()
+    else:
+        assert stream.close() == text
+    assert (stream.result.action, stream.result.text) == (checked.action, checked.text)
+    assert stream.result.findings == checked.findings
 
 
 @pytest.mark.parametrize(
@@ -303,6 +321,48 @@ def test_a_file_with_a_malformed_list_of_windows_is_refused(finer):
     changed = {k: v for k, v in json.loads(header).items() if k != "finer"} | ({} if finer is ... else {"finer": finer})
     with pytest.raises(ValueError, match="window"):
         loads(json.dumps(changed).encode() + b"\n" + weights)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        *(("orders", v) for v in (None, 3, "34", [], [0], [-1], [True], [3.0], ["3"], [3, None], [421])),
+        *(("threshold", v) for v in (0, -0.5, 1.01)),
+        *((k, v) for k in ("scale", "bias", "threshold") for v in (None, "1", True, [1], math.nan, math.inf, 10**400)),
+    ],
+)
+def test_a_file_with_a_header_field_of_the_wrong_kind_is_refused(field, value):
+    header, _, weights = dump(load_default()).partition(b"\n")
+    with pytest.raises(ValueError, match=field):
+        loads(json.dumps(json.loads(header) | {field: value}).encode() + b"\n" + weights)
+
+
+@pytest.mark.parametrize(("buckets", "weights"), [(0, b""), (True, b"\1"), (1.0, b"\1"), (2, b"\1")])
+def test_a_file_whose_count_of_weights_is_off_is_refused(buckets, weights):
+    header, _, _ = dump(load_default()).partition(b"\n")
+    with pytest.raises(ValueError, match="not a guardrails-ko model file"):
+        loads(json.dumps(json.loads(header) | {"buckets": buckets}).encode() + b"\n" + weights)
+
+
+def test_a_header_nested_too_deeply_is_refused(monkeypatch):
+    # Refused as nested or, where the parser copes with that depth, as no header.
+    with pytest.raises(ValueError, match="model file"):
+        loads(b"[" * 10_000 + b"]" * 10_000 + b"\n")
+
+    def give_up(_):
+        raise RecursionError
+
+    monkeypatch.setattr(json, "loads", give_up)
+    with pytest.raises(ValueError, match="nested"):
+        loads(b"[]\n")
+
+
+@pytest.mark.parametrize("field", ["scale", "bias"])
+@pytest.mark.parametrize("value", [10**308, -(10**308)])
+def test_the_largest_whole_numbers_a_file_may_hold_can_be_scored(field, value):
+    header, _, weights = dump(load_default()).partition(b"\n")
+    model = loads(json.dumps(json.loads(header) | {field: value}).encode() + b"\n" + weights)
+    assert all(0 <= score <= 1 for _, _, score in model.windows(skeleton(UNNAMED).text))
 
 
 def test_a_model_window_that_reaches_a_rule_does_not_take_its_neighbour_along():
