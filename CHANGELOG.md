@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+Verdicts change: the built-in injection detector catches more, and flags a few
+more benign prompts. If yours must not move, pin the version and measure on your
+own data before upgrading. Options and output fields stay the same.
+
+### Changed
+
+- The built-in injection model also scores a shorter window, so an attack inside
+  a longer text is outweighed less by what surrounds it. Among about 8,000
+  characters of news comments it catches 70.5% of attacks, up from 53.8%; with
+  the transformer 85.6%, up from 80.5%. Weights and threshold are the same.
+- The price is more false positives on benign prompts: 5.0% of the synthetic
+  held-out set, up from 3.9%, and 4.4% of `korean_guardrail_test`, up from 4.1%.
+  News comments are flagged as often as before.
+- The model file is now format 2, which lists the shorter windows. Format 1 files
+  still load.
+
+### Fixed
+
+- A model file with a malformed `format` or missing header fields is refused with
+  a `ValueError`. Before, one could load without a word or raise `KeyError`.
+
 ## 1.0.0 (2026-12-25)
 
 A rewrite. The 0.3 code could not be used as published: validators failed to
