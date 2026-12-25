@@ -2,9 +2,10 @@
 
     python -m training.train_transformer models/injection-ko
 
-Takes about 20 minutes on an Apple M-series GPU. Same data and threshold rule as
-the linear model, plus the Chinese and Japanese rows and random obfuscation of
-attacks and benign text alike.
+Takes about 20 minutes on an Apple M-series GPU. Same data as the linear model, plus the Chinese and Japanese rows and random
+obfuscation of attacks and benign text alike. The threshold follows the same
+three limits on short texts; the limit on joined documents is the linear
+model's alone.
 """
 
 from __future__ import annotations

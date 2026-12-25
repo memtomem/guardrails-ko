@@ -18,9 +18,10 @@ from __future__ import annotations
 import base64
 import binascii
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import accumulate
 from urllib.parse import unquote
 
 from ..model import LinearModel, load_default
@@ -278,22 +279,25 @@ class PromptInjection(Detector):
     def settle(self, findings: list[Finding]) -> list[Finding]:
         """Prefer named rules, which explain themselves, to the model's verdict.
 
-        The model's finding is dropped where a rule already asks for the same
-        action or a stricter one.
+        A window of the model's is dropped where a rule already asks for the
+        same action or a stricter one. Windows are judged one by one, before
+        they are fused: one that reaches a rule's match must not take with it
+        a neighbour that does not.
         """
         named = merge_overlaps(f for f in findings if f.type != "MODEL")
-        model = merge_overlaps(f for f in findings if f.type == "MODEL")
-        ends = [f.end for f in named]
+        starts, ends = [f.start for f in named], [f.end for f in named]
+        # Fused rules lie apart and in order, so those a window reaches are a
+        # run of them. Counting each action up to every place tells what a run
+        # holds from its two ends, however long it is.
+        upto = {a: [0, *accumulate(f.action == a for f in named)] for a in Action}
         kept = []
-        for f in model:
-            at = bisect_right(ends, f.start)
-            strictest = None
-            while at < len(named) and named[at].start < f.end:
-                strictest = max(strictest or named[at].action, named[at].action)
-                at += 1
-            if strictest is None or strictest < f.action:
+        for f in findings:
+            if f.type != "MODEL":
+                continue
+            lo, hi = bisect_right(ends, f.start), bisect_left(starts, f.end)
+            if not any(upto[a][hi] > upto[a][lo] for a in Action if a >= f.action):
                 kept.append(f)
-        return sorted(named + kept, key=lambda f: (f.start, f.end))
+        return sorted(named + merge_overlaps(kept), key=lambda f: (f.start, f.end))
 
     def _examine(self, text: str) -> list[Finding]:
         found: list[Finding] = []

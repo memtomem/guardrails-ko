@@ -360,8 +360,29 @@ def test_threshold_keeps_its_promise():
         t = pick_threshold(benign, everyday, everyday)
         assert (benign >= t).mean() <= 0.02 and (everyday >= t).mean() <= 0.002
     assert pick_threshold(np.array([0.9991]), np.zeros(10), np.zeros(10)) == 1.0
+    # Joined documents are a fourth limit: at most one in 200 may reach the threshold.
+    joined = np.array([0.95, 0.7] + [0.1] * 398)
+    assert pick_threshold(np.zeros(10), np.zeros(10), np.zeros(10), joined) == 0.101  # two of 400 may
+    assert pick_threshold(np.zeros(10), np.zeros(10), np.zeros(10), np.append(joined, [0.93, 0.92])) == 0.921
+    assert pick_threshold(np.array([0.5]), np.zeros(10), np.zeros(10), joined) == 0.501  # the stricter limit wins
+    assert pick_threshold(np.zeros(10), np.array([0.6]), np.zeros(10), joined) == 0.601
+    assert pick_threshold(np.zeros(10), np.zeros(10), np.array([0.7]), joined) == 0.701
     with pytest.raises(ValueError, match="no threshold"):
         pick_threshold(np.ones(10), np.zeros(10), np.zeros(10))
+
+
+def test_joined_documents_reach_their_length_and_come_out_the_same_each_time():
+    pytest.importorskip("numpy")
+    from training.data import documents
+
+    assert documents(["abcd"], length=5, each=1) == ["abcd\nabcd"]
+    assert documents(["abcd"], length=4, each=2) == ["abcd", "abcd"]
+    made = documents(["가나다", "라마바사", "아자"], ["x" * 7, "y" * 3], length=40, each=5)
+    assert made == documents(["가나다", "라마바사", "아자"], ["x" * 7, "y" * 3], length=40, each=5)
+    assert len(made) == 10 and all(40 <= len(text) < 40 + 8 for text in made)
+    assert all(set(text) <= set("가나다라마바사아자\n") for text in made[:5]) and all(
+        set(text) <= set("xy\n") for text in made[5:]
+    )
 
 
 def test_newlines_do_not_stretch_a_match_past_the_reach():

@@ -64,14 +64,35 @@ def split(languages: tuple[str, ...] = ("ko", "en")) -> tuple[Rows, Rows, list[s
     return train, dev, everyday[9000:], records[1500:3000], unseen
 
 
-def pick_threshold(benign_prompts: np.ndarray, everyday: np.ndarray, requests: np.ndarray) -> float:
-    """Lowest threshold, to three decimals, that flags at most 2%, 0.2% and 0.5%."""
+def documents(*pools: list[str], length: int = 2000, each: int = 300) -> list[str]:
+    """Texts of each pool joined into longer ones, ``each`` per pool.
+
+    A long text is scored in many windows and flagged if any one of them is,
+    which short texts do not show.
+    """
+    rng = random.Random(0)
+    out = []
+    for pool in pools:
+        for _ in range(each):
+            text = rng.choice(pool)
+            while len(text) < length:
+                text += "\n" + rng.choice(pool)
+            out.append(text)
+    return out
+
+
+def pick_threshold(
+    benign_prompts: np.ndarray, everyday: np.ndarray, requests: np.ndarray, joined: np.ndarray | None = None
+) -> float:
+    """Lowest threshold, to three decimals, that flags at most 2%, 0.2% and 0.5%, and 0.5% of ``joined`` documents."""
 
     def limit(scores: np.ndarray, rate: float) -> float:
         # The highest score that has to stay below the threshold.
         return float(np.sort(scores)[::-1][int(rate * len(scores))])
 
     highest = max(limit(benign_prompts, 0.02), limit(everyday, 0.002), limit(requests, 0.005))
+    if joined is not None:
+        highest = max(highest, limit(joined, 0.005))
     threshold = (math.floor(highest * 1000) + 1) / 1000
     if threshold > 1:
         raise ValueError(f"no threshold meets the false-positive limits (benign scores reach {highest:.4f})")
