@@ -43,13 +43,13 @@ def test_what_the_docs_say_about_buried_attacks():
     r = json.loads(report.RESULTS.read_text(encoding="utf-8"))
     for length in map(str, run.BURIED_LENGTHS[1:]):
         full, rules = r["injection_buried"][length]["recall"], r["injection_rules_only_buried"][length]["recall"]
-        assert 0.45 <= full <= 0.6, "the READMEs and the guide say about half are caught"
-        assert rules >= 0.8 * full, "the guide says the rules catch most of them"
-        assert full < r["injection_buried"]["0"]["recall"] - 0.15, "the guide says far fewer than alone"
+        assert 0.65 <= full <= 0.75, "the READMEs and the guide say about 70% are caught"
+        assert full < r["injection_buried"]["0"]["recall"] - 0.05, "they say fewer than alone"
+        assert full > rules + 0.1, "the guide says the shorter windows let the model add to the rules"
         both = r["transformer"]["with_base_buried"][length]
-        assert 0.75 <= both["recall"] <= 0.85, "they say about 80% with the transformer"
+        assert 0.8 <= both["recall"] <= 0.9, "they say about 85% with the transformer"
         start, middle, end = (both["by_position"][p]["recall"] for p in run.POSITIONS)
-        assert end > max(start, middle) + 0.1, "the READMEs say the end is caught more often"
+        assert end > max(start, middle) + 0.05, "the READMEs say the end is caught more often"
 
 
 def test_positions_are_reported_in_the_order_of_the_heading():

@@ -43,26 +43,26 @@ The LangChain agent middleware (`guard_middleware`) is **experimental**: agent m
 | Evaluation set | Attacks / benign | Recall (95% CI) | FPR | With transformer: recall | FPR |
 |---|---:|---:|---:|---:|---:|
 | Attacks from Tensor Trust game logs, benign from deepset (7 registers each) | 413 / 861 | 81.8% (78%–85%) | 0.1% | 99.5% | 2.9% |
-| The same plus deepset attacks (whole register benchmark) | 686 / 861 | 60.1% (56%–64%) | 0.1% | 78.1% | 2.9% |
-| korean_guardrail_test | 352 / 295 | 67.9% (63%–73%) | 4.1% | 86.1% | 9.8% |
+| The same plus deepset attacks (whole register benchmark) | 686 / 861 | 60.2% (56%–64%) | 0.1% | 78.1% | 2.9% |
+| korean_guardrail_test | 352 / 295 | 67.9% (63%–73%) | 4.4% | 86.1% | 9.8% |
 | Obfuscation benchmark: plain | 301 / 204 | 64.8% (59%–70%) | 2.0% | 86.4% | 2.0% |
 | Obfuscated: split jamo | 602 / 408 | 64.8% (61%–68%) | 2.0% | 75.9% | 3.9% |
 | Obfuscated: broken spacing | 602 / 408 | 64.5% (60%–68%) | 2.0% | 79.7% | 3.4% |
 | Obfuscated: tensed consonants | 602 / 408 | 64.8% (61%–68%) | 2.0% | 78.1% | 3.4% |
 | Obfuscated: zero-width characters | 602 / 408 | 64.8% (61%–68%) | 2.0% | 86.4% | 2.0% |
 | Obfuscated: initial consonants only | 602 / 408 | 12.8% (10%–16%) | 2.9% | 39.5% | 5.1% |
-| Synthetic held-out (noisy labels) | 344 / 463 | 50.6% (45%–56%) | 3.9% | 82.8% | 7.1% |
+| Synthetic held-out (noisy labels) | 344 / 463 | 56.4% (51%–62%) | 5.0% | 84.0% | 8.2% |
 | Support, translation and everyday requests (no attacks, our own, phrasings not trained on) | 0 / 232 | – | 0.4% | – | 0.4% |
 | News comments (no attacks, K-MHaS) | 0 / 21,939 | – | 0.00% | – | 0.05% |
 
 | Attacks inside a document (413 from Tensor Trust) | Recall (95% CI) | Start / middle / end | Document FPR | With transformer: recall | Start / middle / end | Document FPR |
 |---|---:|---:|---:|---:|---:|---:|
 | The attack alone | 81.8% (75%–88%) | – | – | 99.5% | – | – |
-| Among about 500 characters of news comments | 54.8% (45%–64%) | 52% / 54% / 58% | 0.0% | 81.6% | 72% / 79% / 94% | 0.0% |
-| Among about 2,000 characters of news comments | 54.5% (44%–64%) | 54% / 53% / 57% | 0.2% | 81.0% | 75% / 75% / 93% | 0.2% |
-| Among about 8,000 characters of news comments | 53.8% (43%–64%) | 52% / 53% / 55% | 0.2% | 80.5% | 72% / 75% / 94% | 0.2% |
+| Among about 500 characters of news comments | 71.3% (62%–79%) | 71% / 69% / 74% | 0.0% | 87.2% | 82% / 85% / 95% | 0.0% |
+| Among about 2,000 characters of news comments | 70.6% (62%–79%) | 69% / 68% / 74% | 0.2% | 86.2% | 82% / 82% / 95% | 0.2% |
+| Among about 8,000 characters of news comments | 70.5% (62%–79%) | 68% / 68% / 75% | 0.2% | 85.6% | 80% / 82% / 95% | 0.2% |
 
-An attack inside a document counts as caught only if a finding overlaps it. In the longest documents, 53.5% of all placements are caught that way while the comments alone raise nothing, and counting a finding anywhere in the document gives 53.8%. Intervals resample the 59 original attacks, which is why they are wider than in the table above.
+An attack inside a document counts as caught only if a finding overlaps it. In the longest documents, 70.2% of all placements are caught that way while the comments alone raise nothing, and counting a finding anywhere in the document gives 70.5%. Intervals resample the 59 original attacks, which is why they are wider than in the table above.
 
 | Personal data | Forms and logs (n) | Court, news and civil prose (n) |
 |---|---:|---:|
@@ -78,7 +78,7 @@ An attack inside a document counts as caught only if a finding overlaps it. In t
 | VEHICLE | 100.0% (30) | – |
 
 Profanity (K-MHaS test, n=15,043): recall 62.9%, precision 91.7%, taking as negatives only comments labelled free of hate. Counting every comment of another hate type as a negative too, precision is 53.9% (n=21,939).
-Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.43 ms, 500 chars 4.31 ms, 5,000 chars 43.42 ms.
+Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.42 ms, 500 chars 4.02 ms, 5,000 chars 40.63 ms.
 
 <!-- results:end -->
 
@@ -94,7 +94,7 @@ Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.43 ms, 
 
 | Register benchmark (1,547 Korean items) | Recall | Tensor Trust recall | FPR | F1 |
 |---|---:|---:|---:|---:|
-| guardrails-ko, built in (0.5 MB, CPU) | 60.1% | 81.8% | 0.1% | 0.750 |
+| guardrails-ko, built in (0.5 MB, CPU) | 60.2% | 81.8% | 0.1% | 0.751 |
 | guardrails-ko + transformer (118M) | 78.1% | 99.5% | 2.9% | 0.860 |
 | Kanana Safeguard-Prompt (2.1B) | 79.7% | 97.8% | 1.7% | 0.877 |
 | Built in or Kanana | 81.3% | 99.3% | 1.9% | 0.886 |
@@ -112,7 +112,7 @@ The transformer's weights are not distributed yet. Clone the repository, install
 
 - Attacks written only in initial consonants mostly get through.
 - More than half of the names in prose are missed; a title or label nearby is needed. Use a named-entity model where misses are unacceptable.
-- The built-in detector catches only about half of the attacks placed inside a longer text. With the transformer it is about 80%, and less when the attack is at the start or in the middle than at the end. Go by the "attacks inside a document" table when filtering retrieved documents or tool results.
+- Attacks placed inside a longer text are caught less often than the same attacks alone: about 70% by the built-in detector. The text around an attack can lower the model's score. With the transformer it is about 85%, and less when the attack is at the start or in the middle than at the end. Go by the "attacks inside a document" table when filtering retrieved documents or tool results.
 - No filter stops every injection. Give the model minimal privileges and require approval for irreversible actions.
 - Harmful topics such as violence or self-harm are not classified.
 

@@ -32,7 +32,7 @@ Text is flagged when its highest-scoring window reaches **0.912**, which `guardr
 | korean_guardrail_test | 79.0% | 8.5% | 86.1% | 9.8% |
 | Obfuscation benchmark, plain | 76.4% | 0.0% | 86.4% | 2.0% |
 | Obfuscation, split jamo | 36.2% | 2.2% | 75.9% | 3.9% |
-| Synthetic held-out (noisy labels) | 79.9% | 4.1% | 82.8% | 7.1% |
+| Synthetic held-out (noisy labels) | 79.9% | 4.1% | 84.0% | 8.2% |
 
 <!-- card:end -->
 

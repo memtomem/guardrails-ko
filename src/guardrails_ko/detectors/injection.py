@@ -278,14 +278,17 @@ class PromptInjection(Detector):
     def settle(self, findings: list[Finding]) -> list[Finding]:
         """Prefer named rules, which explain themselves, to the model's verdict.
 
-        The model's finding is dropped where a rule already asks for the same
-        action or a stricter one.
+        A window of the model's is dropped where a rule already asks for the
+        same action or a stricter one. Windows are judged one by one, before
+        they are fused: one that reaches a rule's match must not take with it
+        a neighbour that does not.
         """
         named = merge_overlaps(f for f in findings if f.type != "MODEL")
-        model = merge_overlaps(f for f in findings if f.type == "MODEL")
         ends = [f.end for f in named]
         kept = []
-        for f in model:
+        for f in findings:
+            if f.type != "MODEL":
+                continue
             at = bisect_right(ends, f.start)
             strictest = None
             while at < len(named) and named[at].start < f.end:
@@ -293,7 +296,7 @@ class PromptInjection(Detector):
                 at += 1
             if strictest is None or strictest < f.action:
                 kept.append(f)
-        return sorted(named + kept, key=lambda f: (f.start, f.end))
+        return sorted(named + merge_overlaps(kept), key=lambda f: (f.start, f.end))
 
     def _examine(self, text: str) -> list[Finding]:
         found: list[Finding] = []
