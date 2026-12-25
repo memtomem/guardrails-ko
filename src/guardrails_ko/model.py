@@ -166,13 +166,18 @@ def loads(data: bytes) -> LinearModel:
     h = json.loads(header_line)
     # Format 1 has no shorter windows. A reader of that time must not take a
     # threshold chosen with them, hence the new number.
-    if h.get("format") not in (1, 2) or h["buckets"] != len(weights):
+    # The number itself, and not `true`, which Python counts as 1: read as
+    # format 1, such a file would lose its shorter windows without a word.
+    known = isinstance(h, dict) and type(h.get("format")) is int and h["format"] in (1, 2)
+    if not known or h.get("buckets") != len(weights):
         raise ValueError("not a guardrails-ko model file, or it is truncated")
     finer: tuple[int, ...] = ()
     if h["format"] == 2:
         if not isinstance(h.get("finer"), list):
             raise ValueError("a format 2 model file lists its finer windows")
         finer = tuple(h["finer"])
+    if missing := [k for k in ("scale", "bias", "orders", "threshold", "window", "stride") if k not in h]:
+        raise ValueError(f"the model file's header lacks {', '.join(missing)}")
     return LinearModel(
         weights=weights,
         scale=h["scale"],

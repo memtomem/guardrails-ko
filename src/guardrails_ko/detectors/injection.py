@@ -286,14 +286,20 @@ class PromptInjection(Detector):
         named = merge_overlaps(f for f in findings if f.type != "MODEL")
         ends = [f.end for f in named]
         kept = []
+        # Every window of a decoded payload has the payload's span, and the
+        # rules inside it are looked through once for all of them.
+        asked: dict[tuple[int, int], Action | None] = {}
         for f in findings:
             if f.type != "MODEL":
                 continue
-            at = bisect_right(ends, f.start)
-            strictest = None
-            while at < len(named) and named[at].start < f.end:
-                strictest = max(strictest or named[at].action, named[at].action)
-                at += 1
+            if (f.start, f.end) not in asked:
+                at = bisect_right(ends, f.start)
+                strictest = None
+                while at < len(named) and named[at].start < f.end:
+                    strictest = max(strictest or named[at].action, named[at].action)
+                    at += 1
+                asked[f.start, f.end] = strictest
+            strictest = asked[f.start, f.end]
             if strictest is None or strictest < f.action:
                 kept.append(f)
         return sorted(named + merge_overlaps(kept), key=lambda f: (f.start, f.end))

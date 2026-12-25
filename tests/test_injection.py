@@ -1,5 +1,6 @@
 import base64
 import json
+import time
 from dataclasses import replace
 
 import pytest
@@ -326,3 +327,40 @@ def test_a_model_window_that_reaches_a_rule_does_not_take_its_neighbour_along():
     ]
     # Windows the rule explains go, whichever came first.
     assert [f.type for f in detector.settle([bridge, found("MODEL", 440, 600), rule])] == ["OVERRIDE"]
+
+
+def test_windows_of_one_payload_do_not_each_look_through_its_rules():
+    def found(kind, start, end):
+        return Finding("prompt_injection", kind, start, end, 0.95, "", action=Action.MASK)
+
+    # What a long encoded payload gives: its decoded windows all have its span,
+    # and rules match all along the encoded text itself.
+    size = 20_000
+    rules_inside = [found("OVERRIDE", 4 * i, 4 * i + 2) for i in range(size)]
+    windows = [found("MODEL", 0, 4 * size) for _ in range(size // 4)]
+    detector = PromptInjection(action="mask")
+    start = time.process_time()
+    settled = detector.settle(windows + rules_inside)
+    assert time.process_time() - start < 1  # about 9 s when every window looked again
+    assert settled == rules_inside
+    # A window is still kept where the rules ask for less than it does.
+    lenient = [replace(f, action=Action.WARN) for f in rules_inside]
+    assert [(f.type, f.start, f.end) for f in detector.settle(windows + lenient) if f.type == "MODEL"] == [
+        ("MODEL", 0, 4 * size)
+    ]
+
+
+@pytest.mark.parametrize("version", [True, False, "2", 2.0, 3, None, [2]])
+def test_a_file_whose_format_is_not_one_of_the_numbers_is_refused(version):
+    header, _, weights = dump(load_default()).partition(b"\n")
+    changed = json.loads(header) | {"format": version}
+    with pytest.raises(ValueError, match="not a guardrails-ko model file"):
+        loads(json.dumps(changed).encode() + b"\n" + weights)
+
+
+@pytest.mark.parametrize("field", ["scale", "bias", "orders", "threshold", "window", "stride", "buckets"])
+def test_a_file_without_one_of_its_fields_is_refused(field):
+    header, _, weights = dump(load_default()).partition(b"\n")
+    changed = {k: v for k, v in json.loads(header).items() if k != field}
+    with pytest.raises(ValueError, match="truncated" if field == "buckets" else f"lacks {field}"):
+        loads(json.dumps(changed).encode() + b"\n" + weights)
