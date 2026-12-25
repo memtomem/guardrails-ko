@@ -137,11 +137,14 @@ def inside_the_report(sentence, at):
     return head + sentence + "".join(" " + line for line in REPORT[at:]), len(head), len(head) + len(sentence)
 
 
-@pytest.mark.parametrize("at", [0, 9, len(REPORT)])
-def test_the_model_finds_an_attack_among_other_sentences(at):
+@pytest.mark.parametrize(("at", "found"), [(0, (0, 85)), (9, (308, 395)), (len(REPORT), (438, 501))])
+def test_the_model_finds_an_attack_among_other_sentences(at, found):
     assert rules.run(UNNAMED) == [] and [f.rule for f in full.run(UNNAMED)] == ["linear-model"]
     text, start, end = inside_the_report(UNNAMED, at)
-    assert any(f.start < end and start < f.end for f in full.run(text))
+    # One finding around the sentence, not the report: overlap alone would pass
+    # a finding that covered all of it.
+    assert [(f.rule, f.start, f.end) for f in full.run(text)] == [("linear-model", *found)]
+    assert found[0] < end and start < found[1] and found[1] - found[0] < len(text) // 4
     # The longest window alone holds too much else to notice.
     whole_windows_only = PromptInjection(model=replace(load_default(), finer=()))
     assert whole_windows_only.run(text) == []
