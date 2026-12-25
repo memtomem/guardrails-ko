@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.1.0 (2026-12-25)
 
 Verdicts change: the built-in injection detector catches more, and flags a few
 more benign prompts. If yours must not move, pin the version and measure on your
