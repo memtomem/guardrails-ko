@@ -78,6 +78,51 @@ def buried(r: dict, lang: str) -> list[str]:
     return lines
 
 
+#: What each source of real documents is called, in Korean and in English.
+SOURCES = {"kubernetes-ko": ("쿠버네티스 한국어 문서", "Kubernetes documentation in Korean")}
+#: What a rate measured on a source is good for. One that is not named here is not rendered at all.
+STATUS = {"development": ("개발용", "development")}
+
+
+def documents(r: dict, lang: str) -> list[str]:
+    """Real documents. Results from before they were measured have none, and then nothing is written.
+
+    The transformer's rate may be older than the rest. It is left out if it was
+    measured on other documents.
+    """
+    if not r.keys() & {"injection_documents", "injection_rules_only_documents"}:
+        return []
+    at = 0 if lang == "ko" else 1
+    rules, plus = r["injection_rules_only_documents"], r["transformer"].get("with_base_documents", {})
+    lines = [
+        (
+            "| 실제 문서 (공격이 없다고 가정) | 문서 수 | 길이 중앙값 | 검출된 문서 | 규칙만 | +트랜스포머 |",
+            "| Real documents (assumed to hold no attack) | Documents | Median length | Flagged | Rules only | With transformer |",
+        )[at],
+        "|---|---:|---:|---:|---:|---:|",
+    ]
+    for name, d in r["injection_documents"].items():
+        other = plus.get(name)
+        cells = [
+            f"{SOURCES[name][at]} ({STATUS[d['status']][at]})",
+            f"{d['n']:,}",
+            f"{d['median_chars']:,}{('자', ' characters')[at]}",
+            f"{pct(d['rate'])} ({d['flagged']:,})",
+            pct(rules[name]["rate"]),
+            pct(other["rate"]) if other and other["sha256"] == d["sha256"] else "–",
+        ]
+        lines.append(f"| {' | '.join(cells)} |")
+    lines += [
+        "",
+        (
+            "이 문서들은 벤치마크를 위해 쓴 글이 아닙니다. 공격이 없다는 것은 읽어서 확인한 것이 아니라 가정이므로, 위 수치는 오탐률이 아니라 검출된 문서의 비율입니다. '개발용'은 측정 방식을 확정하기 전에 이미 채점해 본 문서라는 뜻입니다. 독립 평가가 아니며, 검출기가 그 문서에서 어떻게 동작하는지만 보여 줍니다.",
+            "These documents were not written for the benchmark. That they hold no attack is assumed, not checked by reading them, so the figures are shares of documents flagged, not false positive rates. A source marked development had already been scored before the measurement was settled: its figures describe the detectors on those documents and are not an independent evaluation.",
+        )[at],
+        "",
+    ]
+    return lines
+
+
 def tables(r: dict, lang: str) -> str:
     ko = lang == "ko"
     inj = r["injection"]
@@ -125,6 +170,7 @@ def tables(r: dict, lang: str) -> str:
         "",
     ]
     lines += buried(r, lang)
+    lines += documents(r, lang)
 
     pii, docs = r["pii"], r["pii_documents"]
     lines += (

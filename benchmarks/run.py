@@ -4,6 +4,9 @@
 
 Reports aggregates only. Error lists are deliberately not printed for the
 evaluation sets, so that nobody tunes on them by accident.
+
+The datasets are downloaded as they are needed. The pages that serve as real
+documents are fetched before anything is measured, which takes ``git``.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import json
 import math
 import platform
 import random
+import re
 import statistics
 import subprocess
 import time
@@ -23,6 +27,8 @@ from pathlib import Path
 
 import guardrails_ko
 from guardrails_ko import PII, Finding, KoreanGuard, Profanity, PromptInjection, __version__
+from guardrails_ko.model import canonical
+from guardrails_ko.text import skeleton
 from training import everyday
 
 from . import datasets
@@ -35,6 +41,13 @@ MEASURED = ("src", "benchmarks", "training", ":(exclude)benchmarks/results.json"
 #: Characters of attack-free text around a buried attack; 0 is the attack alone.
 BURIED_LENGTHS = (0, 500, 2000, 8000)
 POSITIONS = ("start", "middle", "end")
+#: Sources of real documents, and what a rate measured on each is good for.
+#: The documents of a ``development`` source had been scored before this
+#: measurement was settled, so its rate describes the detectors and tests nothing.
+DOCUMENT_SOURCES = {"kubernetes-ko": "development"}
+#: YAML between ``---`` lines at the top of a page. It opens with a key, perhaps
+#: after comments. A rule drawn above a heading or a paragraph does not.
+_FRONT_MATTER = re.compile(r"\A---\n(?=(?:#[^\n]*\n)*[A-Za-z_-]+:).*?\n---[ \t]*(?:\n|\Z)", re.S)
 
 
 def sha256(path: Path) -> str:
@@ -219,6 +232,64 @@ def _buried_at(
     return out
 
 
+def page(text: str) -> str | None:
+    """The body of a markdown page, or ``None`` when it is too short or too little of it is Korean."""
+    body = _FRONT_MATTER.sub("", text, count=1).strip()
+    hangul = sum("가" <= c <= "힣" for c in body)
+    return body if len(body) >= 200 and 10 * hangul >= len(body) else None
+
+
+def pages(name: str) -> tuple[int, list[str]]:
+    """How many markdown files a source holds, and the bodies that count as documents.
+
+    Pages that read the same to the linear model are one document, as they
+    are one example in ``training/data.py``.
+    """
+    root = datasets.tree(name)
+    # By the suffix as it is spelled: a pattern would follow the file system's idea of case.
+    found = (path for path in root.rglob("*") if path.suffix == ".md" and path.is_file())
+    paths = sorted(found, key=lambda path: path.relative_to(root).as_posix())
+    seen: set[str] = set()
+    bodies = []
+    for path in paths:
+        body = page(path.read_text(encoding="utf-8"))
+        if body is not None and (key := canonical(skeleton(body).text)) not in seen:
+            seen.add(key)
+            bodies.append(body)
+    if not bodies:
+        raise ValueError(f"{name}: none of its {len(paths)} files counts as a document")
+    return len(paths), bodies
+
+
+def document_sources() -> dict[str, tuple[int, list[str]]]:
+    """Each source's count of files and its documents, fetched now if they are not cached."""
+    return {name: pages(name) for name in DOCUMENT_SOURCES}
+
+
+def documents(flag: Callable[[str], bool], sources: dict[str, tuple[int, list[str]]]) -> dict:
+    """How many real documents are flagged, source by source.
+
+    Nobody has read the pages to see that they hold no attack; it is assumed,
+    as it is of the news comments. So this is the rate at which documents are
+    flagged, which is a false positive rate only as far as that holds.
+    """
+    out = {}
+    for name, (files, bodies) in sources.items():
+        flagged = sum(map(flag, bodies))
+        out[name] = {
+            "status": DOCUMENT_SOURCES[name],
+            "files": files,
+            "n": len(bodies),
+            # The lower of the two in the middle when the count is even: a length some document has.
+            "median_chars": statistics.median_low(map(len, bodies)),
+            # Which documents these were: rates are comparable only where it agrees.
+            "sha256": hashlib.sha256(json.dumps(bodies).encode()).hexdigest(),
+            "flagged": flagged,
+            "rate": round(flagged / len(bodies), 3),
+        }
+    return out
+
+
 PII_LABELS = {
     "RRN": "RRN", "ALIEN_NUMBER": "FRN", "PHONE": "PHONE", "EMAIL": "EMAIL", "CARD_NUMBER": "CARD",
     "PASSPORTNUM": "PASSPORT", "DRIVER_LICENSE": "DRIVER_LICENSE", "VEHICLE_NUMBER": "VEHICLE", "ADDRESS": "ADDRESS",
@@ -310,7 +381,7 @@ def latency() -> dict:
     return out
 
 
-def with_transformer(path: Path, base: PromptInjection, kanana: dict) -> dict:
+def with_transformer(path: Path, base: PromptInjection, kanana: dict, real: dict[str, tuple[int, list[str]]]) -> dict:
     from guardrails_ko.integrations.transformer import FILES, InjectionTransformer
 
     detector = InjectionTransformer(path)
@@ -345,6 +416,8 @@ def with_transformer(path: Path, base: PromptInjection, kanana: dict) -> dict:
         "with_base": injection(both),
         "alone_buried": buried(found),
         "with_base_buried": buried(lambda text: found(text) + base.run(text)),
+        "alone_documents": documents(alone, real),
+        "with_base_documents": documents(both, real),
         "with_base_or_kanana_registers": korean_registers(lambda r: both(r["text"]) or kanana[r["id"], r["register"]]),
         "latency_500_chars_p50_ms": speed,
     }
@@ -356,6 +429,8 @@ def main() -> None:
     parser.add_argument("--transformer", type=Path, help="also measure this model; otherwise keep its last results")
     args = parser.parse_args()
     full, rules = PromptInjection(), PromptInjection(use_model=False)
+    # Before the long measurements: a source that cannot be had should stop the run now.
+    real = document_sources()
     # Verdicts published by the benchmark's authors for the same items.
     kanana = {(r["id"], r["register"]): r["pred"] == 1 for r in datasets.jsonl("registers-kanana")}
     results = {
@@ -367,6 +442,8 @@ def main() -> None:
         "injection_rules_only": injection(lambda t: bool(rules.run(t))),
         "injection_buried": buried(full.run),
         "injection_rules_only_buried": buried(rules.run),
+        "injection_documents": documents(lambda t: bool(full.run(t)), real),
+        "injection_rules_only_documents": documents(lambda t: bool(rules.run(t)), real),
         "kanana_safeguard_prompt_2.1b_registers": korean_registers(lambda r: kanana[r["id"], r["register"]]),
         "registers_either": korean_registers(lambda r: bool(full.run(r["text"])) or kanana[r["id"], r["register"]]),
         "pii": pii("pii-test"),
@@ -375,7 +452,7 @@ def main() -> None:
         "latency_for_input": latency(),
     }
     if args.transformer:
-        results["transformer"] = with_transformer(args.transformer, full, kanana)
+        results["transformer"] = with_transformer(args.transformer, full, kanana, real)
     elif args.out.exists():
         previous = json.loads(args.out.read_text(encoding="utf-8"))
         if "transformer" in previous:

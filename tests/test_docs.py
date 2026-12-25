@@ -72,6 +72,77 @@ def test_transformer_results_from_before_buried_attacks_were_measured_still_rend
     assert not any(cells[0] == "–" for cells in with_transformer(r))
 
 
+def measured_documents(flagged, rate, **changed):
+    row = {"status": "development", "files": 602, "n": 521, "median_chars": 3671, "sha256": "a" * 64}
+    return {"kubernetes-ko": {**row, "flagged": flagged, "rate": rate, **changed}}
+
+
+def without_documents(r):
+    new = {"injection_documents", "injection_rules_only_documents", "alone_documents", "with_base_documents"}
+    return {k: v for k, v in r.items() if k not in new} | {
+        "transformer": {k: v for k, v in r["transformer"].items() if k not in new}
+    }
+
+
+@pytest.mark.parametrize(
+    ("lang", "name", "length", "after", "before"),
+    [
+        ("ko", "쿠버네티스 한국어 문서 (개발용)", "3,671자", "| 문서 속에 넣은 공격", "| 개인정보"),
+        (
+            "en",
+            "Kubernetes documentation in Korean (development)",
+            "3,671 characters",
+            "| Attacks inside a document (",
+            "| Personal",
+        ),
+    ],
+)
+def test_real_documents_are_a_table_of_their_own_once_they_are_measured(lang, name, length, after, before):
+    old = without_documents(json.loads(report.RESULTS.read_text(encoding="utf-8")))
+    assert report.documents(old, lang) == [] and name not in report.tables(old, lang)
+
+    def row(results):
+        (line,) = [line for line in report.documents(results, lang) if line.startswith(f"| {name}")]
+        return [cell.strip() for cell in line.split("|")[1:-1]]
+
+    base = {
+        **old,
+        "injection_documents": measured_documents(397, 0.762),
+        "injection_rules_only_documents": measured_documents(5, 0.01),
+    }
+    assert row(base) == [name, "521", length, "76.2% (397)", "1.0%", "–"]
+    both = {**base, "transformer": {**old["transformer"], "with_base_documents": measured_documents(442, 0.848)}}
+    assert row(both) == [name, "521", length, "76.2% (397)", "1.0%", "84.8%"]
+    text = report.tables(both, lang)
+    assert text.index(after) < text.index(f"| {name}") < text.index(before)
+
+
+def test_a_transformer_rate_from_other_documents_is_left_out():
+    old = without_documents(json.loads(report.RESULTS.read_text(encoding="utf-8")))
+    stale = measured_documents(442, 0.848, sha256="b" * 64)
+    results = {
+        "injection_documents": measured_documents(397, 0.762),
+        "injection_rules_only_documents": measured_documents(5, 0.01),
+        "transformer": {**old["transformer"], "with_base_documents": stale},
+    }
+    (line,) = [line for line in report.documents({**old, **results}, "ko") if "쿠버네티스" in line]
+    assert line.endswith("| 1.0% | – |")
+
+
+def test_a_rate_is_not_rendered_as_something_it_was_not_measured_for():
+    old = without_documents(json.loads(report.RESULTS.read_text(encoding="utf-8")))
+    unnamed = {
+        "injection_documents": measured_documents(397, 0.762, status="held-out"),
+        "injection_rules_only_documents": measured_documents(5, 0.01, status="held-out"),
+    }
+    with pytest.raises(KeyError, match="held-out"):
+        report.documents({**old, **unnamed}, "ko")
+    # Half of a measurement is not results from before there was one.
+    for half, missing in (("injection", "injection_rules_only"), ("injection_rules_only", "injection")):
+        with pytest.raises(KeyError, match=f"'{missing}_documents'"):
+            report.documents({**old, f"{half}_documents": measured_documents(397, 0.762)}, "ko")
+
+
 def test_release_check_notices_code_changed_after_measuring(monkeypatch):
     from types import SimpleNamespace
 
