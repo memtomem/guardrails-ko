@@ -20,8 +20,9 @@ own data before upgrading. Options and output fields stay the same.
 
 ### Fixed
 
-- A model file with a malformed `format` or missing header fields is refused with
-  a `ValueError`. Before, one could load without a word or raise `KeyError`.
+- A model file with a malformed header is refused with a `ValueError` when it is
+  loaded. Before, some raised other errors, some failed only when a text was
+  checked, and one without usable n-gram lengths loaded and found nothing.
 
 ## 1.0.0 (2026-12-25)
 
