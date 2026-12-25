@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-25)
 
 A rewrite. The 0.3 code could not be used as published: validators failed to
 construct with current Kiwi releases, the command line failed on import, and the
