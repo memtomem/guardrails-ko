@@ -197,4 +197,4 @@ python -m training.train_injection   # 모델 재학습
 python -m benchmarks.run && python -m benchmarks.report
 ```
 
-기여 방법은 [CONTRIBUTING.md](https://github.com/memtomem/guardrails-ko/blob/main/CONTRIBUTING.md), 취약점 제보는 [SECURITY.md](https://github.com/memtomem/guardrails-ko/blob/main/SECURITY.md)를 참고하세요. 라이선스는 Apache-2.0이며, 학습 데이터 출처는 [NOTICE](https://github.com/memtomem/guardrails-ko/blob/main/NOTICE)에 있습니다.
+기여 방법은 [CONTRIBUTING.md](https://github.com/memtomem/guardrails-ko/blob/main/CONTRIBUTING.md), 취약점 제보는 [SECURITY.md](https://github.com/memtomem/guardrails-ko/blob/main/SECURITY.md)를 참고하세요. 라이선스는 MIT이며, 학습 데이터 출처는 [NOTICE](https://github.com/memtomem/guardrails-ko/blob/main/NOTICE)에 있습니다.

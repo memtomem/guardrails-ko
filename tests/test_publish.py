@@ -25,7 +25,7 @@ def test_only_the_measured_files_and_the_card_are_published(model, tmp_path, cap
     out.mkdir()
     assert publish.stage(model, out) == ["README.md"]
     assert sorted(p.name for p in out.iterdir()) == sorted([*publish.FILES, "README.md"])
-    assert (out / "README.md").read_text(encoding="utf-8").startswith("---\nlicense: apache-2.0")
+    assert (out / "README.md").read_text(encoding="utf-8").startswith("---\nlicense: mit")
     publish.main([str(model)])
     assert "nothing was sent" in capsys.readouterr().out
 

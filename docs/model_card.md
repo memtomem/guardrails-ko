@@ -1,5 +1,5 @@
 ---
-license: apache-2.0
+license: mit
 language: [ko, en]
 base_model: intfloat/multilingual-e5-small
 pipeline_tag: text-classification

@@ -7,7 +7,7 @@ name = "guardrails-ko"
 dynamic = ["version"]
 description = "Guardrails for Korean LLM applications: PII masking, prompt-injection and profanity detection that survive Hangul obfuscation"
 readme = "README.md"
-license = "Apache-2.0"
+license = "MIT"
 license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.10"
 keywords = ["korean", "guardrails", "llm", "pii", "prompt-injection", "ai-safety", "한국어"]

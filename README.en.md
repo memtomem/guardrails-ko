@@ -116,4 +116,4 @@ The transformer's weights are not distributed yet. Clone the repository, install
 - No filter stops every injection. Give the model minimal privileges and require approval for irreversible actions.
 - Harmful topics such as violence or self-harm are not classified.
 
-Apache-2.0. Training data is credited in [NOTICE](https://github.com/memtomem/guardrails-ko/blob/main/NOTICE).
+MIT. Training data is credited in [NOTICE](https://github.com/memtomem/guardrails-ko/blob/main/NOTICE).
