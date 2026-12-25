@@ -39,11 +39,11 @@ dev = [
 train = ["numpy>=1.26", "scikit-learn>=1.4"]
 
 [project.urls]
-Homepage = "https://github.com/pandas-studio/guardrails-ko"
-Documentation = "https://github.com/pandas-studio/guardrails-ko/blob/main/docs/guide.md"
-Repository = "https://github.com/pandas-studio/guardrails-ko"
-Issues = "https://github.com/pandas-studio/guardrails-ko/issues"
-Changelog = "https://github.com/pandas-studio/guardrails-ko/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/memtomem/guardrails-ko"
+Documentation = "https://github.com/memtomem/guardrails-ko/blob/main/docs/guide.md"
+Repository = "https://github.com/memtomem/guardrails-ko"
+Issues = "https://github.com/memtomem/guardrails-ko/issues"
+Changelog = "https://github.com/memtomem/guardrails-ko/blob/main/CHANGELOG.md"
 
 [project.scripts]
 guardrails-ko = "guardrails_ko.cli:main"

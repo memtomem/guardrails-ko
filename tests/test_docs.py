@@ -117,7 +117,7 @@ def test_docs_offer_published_weights_only_when_there_are_any():
 def test_readme_links_work_outside_the_repository(name):
     # PyPI shows the README, where a relative link leads nowhere.
     links = re.findall(r"\]\(([^)]+)\)", (ROOT / name).read_text(encoding="utf-8"))
-    here = "https://github.com/pandas-studio/guardrails-ko/blob/main/"
+    here = "https://github.com/memtomem/guardrails-ko/blob/main/"
     assert links and all(link.startswith(("https://", "#")) for link in links)
     for link in links:
         if link.startswith(here):

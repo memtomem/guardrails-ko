@@ -11,7 +11,7 @@ datasets:
 
 # guardrails-ko: prompt-injection detector
 
-Fine-tuned from `intfloat/multilingual-e5-small` (MIT) for [guardrails-ko](https://github.com/pandas-studio/guardrails-ko). Label 1 means attack.
+Fine-tuned from `intfloat/multilingual-e5-small` (MIT) for [guardrails-ko](https://github.com/memtomem/guardrails-ko). Label 1 means attack.
 
 Use it beside the library's built-in detector, not instead of it: alone it is weak against split jamo.
 
@@ -36,7 +36,7 @@ Text is flagged when its highest-scoring window reaches **0.912**, which `guardr
 
 <!-- card:end -->
 
-Kanana Safeguard-Prompt 2.1B has the better F1 on the register benchmark. The [README](https://github.com/pandas-studio/guardrails-ko/blob/main/README.en.md#results) explains how the sets were used and their limits.
+Kanana Safeguard-Prompt 2.1B has the better F1 on the register benchmark. The [README](https://github.com/memtomem/guardrails-ko/blob/main/README.en.md#results) explains how the sets were used and their limits.
 
 It judges prompt injection only, not harmful topics, and new phrasings can get past it. Do not rely on it as the only control.
 

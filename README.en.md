@@ -7,7 +7,7 @@ Guardrails for Korean LLM applications. It masks personal data and detects promp
 - **Fails closed.** If a detector raises, the text is blocked.
 - **Only measured numbers.** The tables below are generated from `benchmarks/results.json`.
 
-[한국어](https://github.com/pandas-studio/guardrails-ko/blob/main/README.md)
+[한국어](https://github.com/memtomem/guardrails-ko/blob/main/README.md)
 
 ## Install
 
@@ -32,7 +32,7 @@ reply = call_your_model(checked.text)  # sees <PHONE_1>, not the number
 print(checked.restore(after.check(reply).text))  # the user sees the number again
 ```
 
-Blocked text comes back with `result.blocked` true and `result.text` empty. `guard_stream(after, chunks)` guards a streamed reply and masks exactly what one `check` would, however the text is chunked. If the reply is blocked midway nothing more is released, but what came before may already be out; use `check` on the finished reply if it must be all or nothing. The [guide](https://github.com/pandas-studio/guardrails-ko/blob/main/docs/guide.md) (Korean) covers detectors, configuration, the server and integrations.
+Blocked text comes back with `result.blocked` true and `result.text` empty. `guard_stream(after, chunks)` guards a streamed reply and masks exactly what one `check` would, however the text is chunked. If the reply is blocked midway nothing more is released, but what came before may already be out; use `check` on the finished reply if it must be all or nothing. The [guide](https://github.com/memtomem/guardrails-ko/blob/main/docs/guide.md) (Korean) covers detectors, configuration, the server and integrations.
 
 The LangChain agent middleware (`guard_middleware`) is **experimental**: agent messages have many places for a value to hide, reviews have kept finding new ones, and its behaviour may change. Check input and output yourself as well where it matters.
 
@@ -116,4 +116,4 @@ The transformer's weights are not distributed yet. Clone the repository, install
 - No filter stops every injection. Give the model minimal privileges and require approval for irreversible actions.
 - Harmful topics such as violence or self-harm are not classified.
 
-Apache-2.0. Training data is credited in [NOTICE](https://github.com/pandas-studio/guardrails-ko/blob/main/NOTICE).
+Apache-2.0. Training data is credited in [NOTICE](https://github.com/memtomem/guardrails-ko/blob/main/NOTICE).

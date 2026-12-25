@@ -7,7 +7,7 @@
 - **실패하면 차단.** 검출기에 오류가 나면 통과시키지 않습니다.
 - **측정한 수치만 적음.** 아래 표는 공개 데이터로 잰 `benchmarks/results.json`에서 자동 생성됩니다.
 
-[English](https://github.com/pandas-studio/guardrails-ko/blob/main/README.en.md)
+[English](https://github.com/memtomem/guardrails-ko/blob/main/README.en.md)
 
 ## 설치
 
@@ -84,7 +84,7 @@ guard = KoreanGuard(
 | `Language` | 한국어가 아닌 응답, 문장 속 한자·가나 혼입 | 경고 |
 | `Length` | 길이 제한 | 차단 |
 
-직접 만들려면 `Detector`를 상속해 `detect`를 구현합니다. [docs/guide.md](https://github.com/pandas-studio/guardrails-ko/blob/main/docs/guide.md)에 예제, 설정 파일, 오류 처리 방법이 있습니다.
+직접 만들려면 `Detector`를 상속해 `detect`를 구현합니다. [docs/guide.md](https://github.com/memtomem/guardrails-ko/blob/main/docs/guide.md)에 예제, 설정 파일, 오류 처리 방법이 있습니다.
 
 ### 서버와 명령줄
 
@@ -102,7 +102,7 @@ chain = GuardedRunnable(prompt | llm, refusal="도와드릴 수 없는 요청입
 agent = create_agent(model, tools, middleware=[guard_middleware()])  # 도구 결과에 섞인 간접 인젝션도 검사
 ```
 
-`guard_middleware`는 **실험적** 기능입니다. 에이전트 메시지에는 값이 숨어들 수 있는 곳이 많아 아직 놓치는 경로가 있을 수 있고, 동작이 바뀔 수 있습니다. [제약 사항](https://github.com/pandas-studio/guardrails-ko/blob/main/docs/guide.md#langchain-에이전트)을 먼저 확인하세요.
+`guard_middleware`는 **실험적** 기능입니다. 에이전트 메시지에는 값이 숨어들 수 있는 곳이 많아 아직 놓치는 경로가 있을 수 있고, 동작이 바뀔 수 있습니다. [제약 사항](https://github.com/memtomem/guardrails-ko/blob/main/docs/guide.md#langchain-에이전트)을 먼저 확인하세요.
 
 ## 성능
 
@@ -176,7 +176,7 @@ agent = create_agent(model, tools, middleware=[guard_middleware()])  # 도구 �
 
 <!-- comparison:end -->
 
-Kanana 수치는 벤치마크 저장소가 공개한 판정을 그대로 집계한 것입니다. 모델 하나만 쓴다면 이 벤치마크의 F1은 Kanana가 가장 높습니다. 기본 구성은 GPU 없이 수 ms에 끝나고 오탐이 가장 적은 1차 방어선입니다. 선택 설치인 트랜스포머를 더하면 재현율은 Kanana와 비슷해지지만 오탐은 더 많습니다. PyTorch를 쓸 수 있다면 더하는 편을 권합니다. 위험이 큰 서비스라면 [함께 쓰는 구성](https://github.com/pandas-studio/guardrails-ko/blob/main/docs/guide.md#더-강한-인젝션-탐지)을 검토하세요.
+Kanana 수치는 벤치마크 저장소가 공개한 판정을 그대로 집계한 것입니다. 모델 하나만 쓴다면 이 벤치마크의 F1은 Kanana가 가장 높습니다. 기본 구성은 GPU 없이 수 ms에 끝나고 오탐이 가장 적은 1차 방어선입니다. 선택 설치인 트랜스포머를 더하면 재현율은 Kanana와 비슷해지지만 오탐은 더 많습니다. PyTorch를 쓸 수 있다면 더하는 편을 권합니다. 위험이 큰 서비스라면 [함께 쓰는 구성](https://github.com/memtomem/guardrails-ko/blob/main/docs/guide.md#더-강한-인젝션-탐지)을 검토하세요.
 
 트랜스포머 가중치는 아직 배포하지 않습니다. 저장소를 클론해 `pip install -e ".[hf,train]"`로 설치한 뒤 `python -m training.train_transformer models/injection-ko`로 직접 학습할 수 있으며, Apple M 시리즈에서 15~20분쯤 걸립니다.
 
@@ -197,4 +197,4 @@ python -m training.train_injection   # 모델 재학습
 python -m benchmarks.run && python -m benchmarks.report
 ```
 
-기여 방법은 [CONTRIBUTING.md](https://github.com/pandas-studio/guardrails-ko/blob/main/CONTRIBUTING.md), 취약점 제보는 [SECURITY.md](https://github.com/pandas-studio/guardrails-ko/blob/main/SECURITY.md)를 참고하세요. 라이선스는 Apache-2.0이며, 학습 데이터 출처는 [NOTICE](https://github.com/pandas-studio/guardrails-ko/blob/main/NOTICE)에 있습니다.
+기여 방법은 [CONTRIBUTING.md](https://github.com/memtomem/guardrails-ko/blob/main/CONTRIBUTING.md), 취약점 제보는 [SECURITY.md](https://github.com/memtomem/guardrails-ko/blob/main/SECURITY.md)를 참고하세요. 라이선스는 Apache-2.0이며, 학습 데이터 출처는 [NOTICE](https://github.com/memtomem/guardrails-ko/blob/main/NOTICE)에 있습니다.

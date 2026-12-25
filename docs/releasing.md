@@ -2,7 +2,7 @@
 
 ## Once
 
-- PyPI and TestPyPI: add a trusted publisher for `pandas-studio/guardrails-ko`, workflow `release.yml`, environments `pypi` and `testpypi`.
+- PyPI and TestPyPI: add a trusted publisher for `memtomem/guardrails-ko`, workflow `release.yml`, environments `pypi` and `testpypi`.
 - GitHub: create both environments and require a reviewer for `pypi`.
 - GitHub: enable private vulnerability reporting, then open the Security tab signed out of the organisation to see that the button is there. `SECURITY.md` offers no other channel.
 
