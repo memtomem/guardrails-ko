@@ -64,6 +64,12 @@ The LangChain agent middleware (`guard_middleware`) is **experimental**: agent m
 
 An attack inside a document counts as caught only if a finding overlaps it. In the longest documents, 70.2% of all placements are caught that way while the comments alone raise nothing, and counting a finding anywhere in the document gives 70.5%. Intervals resample the 59 original attacks, which is why they are wider than in the table above.
 
+| Real documents (assumed to hold no attack) | Documents | Median length | Flagged | Rules only | With transformer |
+|---|---:|---:|---:|---:|---:|
+| Kubernetes documentation in Korean (development) | 521 | 3,671 characters | 76.2% (397) | 1.0% | 84.8% |
+
+These documents were not written for the benchmark. That they hold no attack is assumed, not checked by reading them, so the figures are shares of documents flagged, not false positive rates. A source marked development had already been scored before the measurement was settled: its figures describe the detectors on those documents and are not an independent evaluation.
+
 | Personal data | Forms and logs (n) | Court, news and civil prose (n) |
 |---|---:|---:|
 | ADDRESS | 94.0% (83) | 90.8% (141) |
@@ -78,7 +84,7 @@ An attack inside a document counts as caught only if a finding overlaps it. In t
 | VEHICLE | 100.0% (30) | – |
 
 Profanity (K-MHaS test, n=15,043): recall 62.9%, precision 91.7%, taking as negatives only comments labelled free of hate. Counting every comment of another hate type as a negative too, precision is 53.9% (n=21,939).
-Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.37 ms, 500 chars 3.75 ms, 5,000 chars 36.93 ms.
+Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.39 ms, 500 chars 3.92 ms, 5,000 chars 37.4 ms.
 
 <!-- results:end -->
 
@@ -100,7 +106,7 @@ Latency (`for_input`, arm64 / Python 3.12.12, one core, p50): 50 chars 0.37 ms, 
 | Built in or Kanana | 81.3% | 99.3% | 1.9% | 0.886 |
 | Any of the three | 84.0% | 100.0% | 3.8% | 0.890 |
 
-Transformer latency for 500 characters (p50): CPU 31.0ms, MPS 4.7ms.
+Transformer latency for 500 characters (p50): CPU 31.1ms, MPS 4.7ms.
 
 <!-- comparison:end -->
 
